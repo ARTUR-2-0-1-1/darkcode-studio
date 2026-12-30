@@ -606,7 +606,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         <div class="cats-label">Категории</div>
         <nav class="cat-nav" id="catNav">
           <div class="cat-indicator" id="catIndicator"></div>
-          <button class="cat-btn spotlight" type="button" data-cat="all"><svg class="icon sm"><use href="#i-grid"/></svg><span>Все</span></button>
+          <button class="cat-btn spotlight active" type="button" data-cat="all" title="Все"><svg class="icon sm"><use href="#i-grid"/></svg><span>Все</span></button>
           <button class="cat-btn spotlight" type="button" data-cat="Игры"><svg class="icon sm"><use href="#i-play"/></svg><span>Игры</span></button>
           <button class="cat-btn spotlight" type="button" data-cat="Музыка"><svg class="icon sm"><use href="#i-music"/></svg><span>Музыка</span></button>
           <button class="cat-btn spotlight" type="button" data-cat="ИИ"><svg class="icon sm"><use href="#i-brain"/></svg><span>ИИ</span></button>
@@ -913,9 +913,16 @@ const SecurityService = {
 const esc = SecurityService.escapeHTML.bind(SecurityService);
 const sanitizeText = SecurityService.sanitizeText.bind(SecurityService);
 
+/* Если картинка аватара не загрузилась, показываем букву канала (inline onerror запрещён CSP) */
+document.addEventListener('error',e=>{
+  const img=e.target;
+  if(!(img instanceof HTMLImageElement) || !img.dataset.name || img.src.startsWith('data:')) return;
+  img.src=makeAvatar(img.dataset.name);
+},true);
+
 /* ---------- Grayscale avatar & cover ---------- */
 function makeAvatar(label){
-  const txt = String(label || 'DC').trim().slice(0,2).toUpperCase();
+  const txt = (Array.from(String(label || '').trim())[0] || 'D').toUpperCase();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">`+
     `<defs><radialGradient id="g" cx="30%" cy="20%" r="90%"><stop offset="0%" stop-color="#2A2A2A"/><stop offset="100%" stop-color="#111111"/></radialGradient></defs>`+
     `<rect width="96" height="96" fill="url(#g)"/><text x="48" y="57" text-anchor="middle" font-family="Consolas,monospace" font-size="29" font-weight="500" fill="#EAEAEA">${esc(txt)}</text></svg>`;
@@ -1043,6 +1050,13 @@ async function cloudLoadFeed(){
     const {data,error}=await supabaseClient.from('videos')
       .select('*, channels!channel_id(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(500);
     if(error) throw error;
+    /* Если связь не вернула канал, дозагружаем его по channel_id */
+    const missing=[...new Set((data||[]).filter(v=>!v.channels&&v.channel_id).map(v=>v.channel_id))];
+    if(missing.length){
+      const {data:chs,error:chError}=await supabaseClient.from('channels').select('id,name,handle,avatar_url').in('id',missing);
+      if(chError) console.warn('Не удалось загрузить каналы:',chError);
+      data.forEach(v=>{ if(!v.channels) v.channels=(chs||[]).find(c=>c.id===v.channel_id)||null; });
+    }
     const cloud=(data||[]).map(mapCloudVideo);
     const {data:allReactions,error:reactionError}=await supabaseClient.from('video_reactions').select('video_id,type');
     if(reactionError) console.warn('Не удалось загрузить счётчики реакций:',reactionError);
@@ -1108,7 +1122,7 @@ async function cloudLoadSubscriptions(){
     .eq('subscriber_id',state.channel.userId);
   if(error) throw error;
   state.subscriptions=(data||[]).map(x=>({id:x.target_channel_id,name:x.channels?.name||'Канал',
-    handle:x.channels?.handle||'',avatar:x.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
+    handle:x.channels?.handle||'',avatar:x.channels?.avatar_url||makeAvatar(x.channels?.name||'Канал'),subscribed:true}));
 }
 async function cloudLoadComments(videoId){
   if(!supabaseClient)return;
@@ -1396,6 +1410,7 @@ function updateTimers(){
 }
 
 /* ---------- Helpers ---------- */
+function syncMyAvatar(url){ state.videos.forEach(v=>{ if(v.ownerId===state.channel?.userId) v.authorAvatar=url; }); }
 function channelOfVideo(v){ return { name:v.author, handle:v.authorHandle||'', avatar:v.authorAvatar||makeAvatar(v.author) }; }
 function subscriberCountFor(handle){ return state.subscriptions.filter(s => s.subscribedToMe && s.handle === handle).length; }
 function mySubscribers(){ return state.channel ? subscriberCountFor(state.channel.handle) : 0; }
@@ -1451,7 +1466,7 @@ function renderTopbar(){
           : (state.notifications.length ? state.notifications.map(n=>`<div class="notif-item"><span class="notif-time">${n.read?'ПРОЧИТАНО':'НОВОЕ'} · ${new Date(n.time).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</span><strong>${esc(n.title)}</strong><p>${esc(n.text)}</p></div>`).join('') : '<div class="notif-empty">Событий пока нет</div>')}</div>
       </div>
     </div>
-    <button class="channel-avatar-btn spotlight" id="myChannelBtn" type="button" title="Мой канал"><img src="${esc(state.channel.avatar)}" alt="Аватар канала"></button>`;
+    <button class="channel-avatar-btn spotlight" id="myChannelBtn" type="button" title="Мой канал"><img src="${esc(state.channel.avatar)}" alt="Аватар канала" data-name="${esc(state.channel.name)}" referrerpolicy="no-referrer"></button>`;
 }
 function renderShell(){
   renderTopbar();
@@ -1467,7 +1482,7 @@ function renderShell(){
   } else {
     $('#subsBlock').innerHTML = `<div class="subs-list">${shown.map(s=>`
       <button class="sub-item spotlight ${ui.subFilter===s.name?'selected':''}" type="button" data-sub="${esc(s.name)}">
-        <img class="avatar" src="${esc(s.avatar||makeAvatar(s.name))}" alt=""><span class="sub-name">${esc(s.name)}</span>
+        <img class="avatar" src="${esc(s.avatar||makeAvatar(s.name))}" alt="" data-name="${esc(s.name)}" referrerpolicy="no-referrer"><span class="sub-name">${esc(s.name)}</span>
       </button>`).join('')}</div>`;
     $('#subsToggle').hidden = subs.length<=4;
     $('#subsToggle').classList.toggle('expanded', ui.subsExpanded);
@@ -1498,7 +1513,7 @@ function cardHTML(v){
       <span class="thumb-play"><span><svg class="icon"><use href="#i-play"/></svg></span></span>
       <span class="timecode">${esc(v.duration||'00:00')}</span></div>
     <div class="card-body"><div class="card-title">${esc(v.title)}</div>
-      <div class="card-meta"><img class="avatar" src="${esc(v.authorAvatar||makeAvatar(v.author))}" alt="">
+      <div class="card-meta"><img class="avatar" src="${esc(v.authorAvatar||makeAvatar(v.author))}" alt="" data-name="${esc(v.author)}" referrerpolicy="no-referrer">
         <div class="card-author"><span>${esc(v.author)}</span><span>${new Date(v.createdAt).toLocaleDateString('ru-RU')}</span></div>
         <div class="card-stats">${fmtNum(v.views)}</div></div></div></button>`;
 }
@@ -1556,7 +1571,7 @@ function renderChannelPage(){
   return sectionHead('Канал', c.name) + `
     <div class="channel-banner">${c.banner?`<img src="${esc(c.banner)}" alt="Баннер канала">`:''}</div>
     <div class="channel-head">
-      <img class="avatar" src="${esc(c.avatar)}" alt="">
+      <img class="avatar" src="${esc(c.avatar)}" alt="" data-name="${esc(c.name)}" referrerpolicy="no-referrer">
       <div class="channel-head-info">
         <h2>${esc(c.name)}</h2>
         <div class="channel-handle">@${esc(c.handle)} · ${new Date(c.createdAt).toLocaleDateString('ru-RU')}</div>
@@ -1591,7 +1606,7 @@ function renderWatch(){
   const renderComment = (c, isReply=false) => {
     const r = cr[c.id] || '';
     return `<div class="comment ${isReply?'reply':''}">
-      <img class="avatar" src="${esc(c.avatar||makeAvatar(c.author))}" alt="">
+      <img class="avatar" src="${esc(c.avatar||makeAvatar(c.author))}" alt="" data-name="${esc(c.author)}" referrerpolicy="no-referrer">
       <div class="comment-main">
         <div class="comment-head"><strong>${esc(c.author)}</strong>
           ${c.handle?`<span class="comment-handle">@${esc(c.handle)}</span>`:''}
@@ -1613,7 +1628,7 @@ function renderWatch(){
   };
   return `<button class="watch-back" type="button" data-action="back"><svg class="icon sm"><use href="#i-arrow-left"/></svg> Назад к ленте</button>
   <div class="player-shell paused" id="playerShell">
-    ${src ? `<video id="watchVideo" src="${esc(src)}" playsinline preload="metadata" ${state.settings.quality!=='auto'?'class="grayscale"':''}></video>`
+    ${src ? `<video id="watchVideo" src="${esc(src)}" playsinline preload="metadata"></video>`
          : `<canvas id="simCanvas" width="960" height="540"></canvas><div class="sim-notice">${v.isDemo?'Демо-поток':'Файл доступен до перезагрузки'}</div>`}
     <div class="player-center"><span><svg class="icon"><use href="#i-play"/></svg></span></div>
     <div class="player-controls"><input class="player-seek" id="playerSeek" type="range" min="0" max="100" value="0" step="0.1">
@@ -1629,7 +1644,7 @@ function renderWatch(){
     <h1 class="watch-title">${esc(v.title)}</h1>
     <div class="watch-stats">${fmtNum(v.views)} просмотров · ${fmtDate} · ${esc(v.category)}${v.isDemo?' · демо':''}</div>
     <div class="watch-actions">
-      <div class="channel-line"><img class="avatar" src="${esc(ch.avatar)}" alt="">
+      <div class="channel-line"><img class="avatar" src="${esc(ch.avatar)}" alt="" data-name="${esc(ch.name)}" referrerpolicy="no-referrer">
         <div class="channel-line-text"><strong>${esc(ch.name)}</strong>${ch.handle?`<span class="comment-handle">@${esc(ch.handle)}</span>`:''}${showSubCounts?`<span>${fmtNum(subscriberCountFor(ch.handle))} подписчиков</span>`:''}</div>
         <button class="subscribe-btn ${sub?'subscribed':''}" type="button" data-action="subscribe" data-author="${esc(ch.name)}" data-handle="${esc(ch.handle)}" data-avatar="${esc(ch.avatar)}">${sub?'Вы подписаны':'Подписаться'}</button>
       </div>
@@ -1707,7 +1722,7 @@ function initWatchPlayer(){
     vol.addEventListener('input',()=>{ setIcon(muteBtn,Number(vol.value)===0?'mute':'volume'); });
     tick();
   }
-  quality.addEventListener('change',()=>{ state.settings.quality=quality.value; if(video) video.classList.toggle('grayscale',quality.value!=='auto'); save(); toast('Качество',quality.value==='auto'?'Авто':quality.value); });
+  quality.addEventListener('change',()=>{ state.settings.quality=quality.value; save(); toast('Качество',quality.value==='auto'?'Авто':quality.value); });
   fullBtn.addEventListener('click',()=>{ if(shell.requestFullscreen) shell.requestFullscreen().catch(()=>{}); else if(shell.webkitRequestFullscreen) shell.webkitRequestFullscreen(); });
   $('#commentInput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); sendComment(v.id); } });
 }
@@ -2101,7 +2116,7 @@ function renderSettings(){
   const wrap = (html) => body.insertAdjacentHTML('beforeend', `<div class="tab-pane active">${html}</div>`);
   if(ui.settingsTab==='channel'){
     wrap(`<section class="panel-section"><h3>Внешний вид канала</h3>
-      <div class="avatar-edit"><img src="${esc(c.avatar)}" alt="">
+      <div class="avatar-edit"><img src="${esc(c.avatar)}" alt="" data-name="${esc(c.name)}" referrerpolicy="no-referrer">
         <div class="avatar-edit-actions">
           <button class="ghost-btn sm" type="button" id="chAvatarUpload"><svg class="icon sm"><use href="#i-image"/></svg> Загрузить и обрезать</button>
           ${state.auth.googlePicture?`<button class="ghost-btn sm" type="button" id="chAvatarGoogle"><svg class="icon sm"><use href="#i-user"/></svg> Фото Google</button>`:''}
@@ -2129,11 +2144,11 @@ function renderSettings(){
         const blob=dataUrlToBlob(data),file=new File([blob],`avatar_${Date.now()}.jpg`,{type:blob.type||'image/jpeg'});
         const url=await cloudUpload('images',file,'image');
         const {error}=await supabaseClient.from('channels').update({avatar_url:url}).eq('id',state.channel.userId);
-        if(error) throw error; c.avatar=url; render(); renderSettings(); toast('Аватар','Загружен в Supabase');
+        if(error) throw error; c.avatar=url; syncMyAvatar(url); render(); renderSettings(); toast('Аватар','Загружен в Supabase');
       }catch(err){toast('Supabase',cloudError(err));} }); r.readAsDataURL(f); });
     $('#chAvatarGoogle')?.addEventListener('click',async()=>{ try{
       const {error}=await supabaseClient.from('channels').update({avatar_url:state.auth.googlePicture}).eq('id',state.channel.userId);
-      if(error) throw error; c.avatar=state.auth.googlePicture; render(); renderSettings(); toast('Аватар','Фото Google установлено');
+      if(error) throw error; c.avatar=state.auth.googlePicture; syncMyAvatar(c.avatar); render(); renderSettings(); toast('Аватар','Фото Google установлено');
     }catch(err){toast('Supabase',cloudError(err));} });
     $('#chBannerUpload').addEventListener('click',()=>$('#chBannerFile').click());
     $('#chBannerFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; (async()=>{try{
@@ -2366,6 +2381,7 @@ $('.brand').addEventListener('keydown',e=>{ if(e.key==='Enter'){ ui.category='al
 $('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-sub]'); if(!b) return; ui.subFilter=b.dataset.sub; ui.category='all'; setView('feed',{keepFilters:true}); });
 $('#subsToggle').addEventListener('click',()=>{ ui.subsExpanded=!ui.subsExpanded; renderShell(); });
 $('#catNav').addEventListener('click',e=>{ const b=e.target.closest('[data-cat]'); if(!b) return; ui.category=b.dataset.cat;
+  if(ui.category==='all'){ ui.view='feed'; ui.subFilter=null; ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
   if(['watch','playlists','playlistDetail','channel'].includes(ui.view)) ui.view='feed'; render(); });
 
 $('#searchForm').addEventListener('submit',e=>e.preventDefault());
