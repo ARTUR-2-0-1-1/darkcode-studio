@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-h8F+2L4xDxTpMokIjZDpvMwqrVHx+UfDIvYGBB1gt7c='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-7l0Ev7ds9qtB34pM3viFSBqhuCh6oowXS0C4uFcjqLg='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -253,7 +253,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .player-shell{position:relative;width:100%;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--black);
   border:1px solid var(--hair-hi);box-shadow:var(--shadow-float)}
 .player-shell video,.player-shell canvas{width:100%;height:100%;display:block;object-fit:contain;background:var(--black)}
-.player-shell video.grayscale{filter:grayscale(1)}
+video,.player-shell video{filter:none!important}
 .sim-notice{position:absolute;top:14px;left:16px;z-index:4;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
   background:rgba(5,5,5,.55);backdrop-filter:blur(8px);padding:5px 9px;border-radius:8px;border:1px solid var(--hair)}
 .player-center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .25s var(--ease)}
@@ -278,6 +278,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .watch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 .channel-line{display:flex;align-items:center;gap:12px;flex:1;min-width:200px}
 .channel-line .avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;border:1px solid var(--hair-hi)}
+.channel-link{display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;text-align:left;border-radius:12px}
+.channel-link .avatar{display:block;flex:none}
+.channel-link:hover strong{text-decoration:underline;text-underline-offset:3px}
 .channel-line-text{display:flex;flex-direction:column;min-width:0}
 .channel-line-text strong{font-size:13px;color:var(--white);font-weight:600}
 .channel-line-text span{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap}
@@ -701,7 +704,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
           <div class="field"><label for="upTitle">Название *</label><input type="text" id="upTitle" required maxlength="120" placeholder="Название вашего ролика"></div>
           <div class="field-row">
             <div class="field"><label for="upDuration">Длительность</label><input type="text" id="upDuration" placeholder="00:00" value="00:00"></div>
-            <div class="field"><label for="upCategory">Категория</label><div class="select-wrap"><select id="upCategory"><option value="Игры">Игры</option><option value="Музыка">Музыка</option><option value="ИИ">ИИ</option><option value="Техника">Техника</option></select><svg class="icon sm"><use href="#i-chevron"/></svg></div></div>
+            <div class="field"><label for="upCategory">Категория</label><div class="select-wrap"><select id="upCategory"><option value="Все">Все</option><option value="Игры">Игры</option><option value="Музыка">Музыка</option><option value="ИИ">ИИ</option><option value="Техника">Техника</option></select><svg class="icon sm"><use href="#i-chevron"/></svg></div></div>
           </div>
           <div class="field"><label for="upDesc">Описание</label><textarea id="upDesc" rows="2" placeholder="Пара слов о видео..."></textarea></div>
         </div>
@@ -1644,8 +1647,9 @@ function renderWatch(){
     <h1 class="watch-title">${esc(v.title)}</h1>
     <div class="watch-stats">${fmtNum(v.views)} просмотров · ${fmtDate} · ${esc(v.category)}${v.isDemo?' · демо':''}</div>
     <div class="watch-actions">
-      <div class="channel-line"><img class="avatar" src="${esc(ch.avatar)}" alt="" data-name="${esc(ch.name)}" referrerpolicy="no-referrer">
-        <div class="channel-line-text"><strong>${esc(ch.name)}</strong>${ch.handle?`<span class="comment-handle">@${esc(ch.handle)}</span>`:''}${showSubCounts?`<span>${fmtNum(subscriberCountFor(ch.handle))} подписчиков</span>`:''}</div>
+      <div class="channel-line">
+        <button class="channel-link" type="button" data-action="open-author" title="Открыть канал"><img class="avatar" src="${esc(ch.avatar)}" alt="" data-name="${esc(ch.name)}" referrerpolicy="no-referrer">
+        <span class="channel-line-text"><strong>${esc(ch.name)}</strong>${ch.handle?`<span class="comment-handle">@${esc(ch.handle)}</span>`:''}${showSubCounts?`<span>${fmtNum(subscriberCountFor(ch.handle))} подписчиков</span>`:''}</span></button>
         <button class="subscribe-btn ${sub?'subscribed':''}" type="button" data-action="subscribe" data-author="${esc(ch.name)}" data-handle="${esc(ch.handle)}" data-avatar="${esc(ch.avatar)}">${sub?'Вы подписаны':'Подписаться'}</button>
       </div>
       <div class="pill-group">
@@ -2339,6 +2343,10 @@ $('#contentInner').addEventListener('click',async e=>{
     case 'upload': openUploadModal(); break;
     case 'demo': addDemoVideo(); break;
     case 'back': setView('feed'); break;
+    case 'open-author': {
+      if(!v) break;
+      if(state.channel && v.ownerId===state.channel.userId){ setView('channel'); break; }
+      ui.subFilter=v.author; ui.category='all'; setView('feed'); break; }
     case 'settings-channel': openSettings('channel'); break;
     case 'reset-filters': ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; ui.category='all'; ui.subFilter=null; render(); break;
     case 'clear-sub': ui.subFilter=null; render(); break;
