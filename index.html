@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#050505">
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://google.com blob: 'sha256-37WBvjDGheEZKD3XHK5rg0PE48fqYIpNxK8XRBNC0sQ='; script-src-elem 'self' https://accounts.google.com https://google.com blob: 'sha256-37WBvjDGheEZKD3XHK5rg0PE48fqYIpNxK8XRBNC0sQ='; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-h8F+2L4xDxTpMokIjZDpvMwqrVHx+UfDIvYGBB1gt7c='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-h8F+2L4xDxTpMokIjZDpvMwqrVHx+UfDIvYGBB1gt7c='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -739,6 +740,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
    Авторизованный источник: https://<username>.github.io
    ============================================================ */
 const GOOGLE_CLIENT_ID = "387478941950-va0m5mqeng6f1jr9b8qomh2s9hvmn893.apps.googleusercontent.com";
+const SUPABASE_URL = "https://iyykpzrfbbrhmpxaopqk.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_MT6HL3Og65Na0k2xG8StdQ_L6OP9f9u";
 
 (() => {
 'use strict';
@@ -1212,6 +1215,94 @@ function pushNotification(title, text){
   save(); renderTopbar();
 }
 
+
+/* ---------- Supabase Cloud Backend ---------- */
+const SUPABASE_READY = !!(SUPABASE_URL && SUPABASE_ANON_KEY &&
+  !SUPABASE_URL.includes("ВСТАВЬТЕ") && !SUPABASE_ANON_KEY.includes("ВСТАВЬТЕ"));
+const supabaseClient = SUPABASE_READY && window.supabase?.createClient
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+let cloudBusy = false;
+function cloudNotice(message){
+  let el=$('#cloudNotice');
+  if(!el){ el=document.createElement('div'); el.id='cloudNotice'; el.style.cssText='position:fixed;z-index:9999;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(680px,calc(100vw - 32px));padding:12px 16px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:#151515;color:#eee;font:13px/1.5 system-ui;box-shadow:0 12px 40px #0009';document.body.appendChild(el); }
+  el.textContent=message; el.hidden=false;
+}
+function cloudError(e){ return String(e?.message||e?.details||e||'Ошибка облачного сервиса').slice(0,240); }
+function decodeGooglePayload(jwt){
+  const part=String(jwt||'').split('.')[1]; if(!part) throw new Error('Некорректный Google ID token');
+  const normalized=part.replace(/-/g,'+').replace(/_/g,'/');
+  return JSON.parse(decodeURIComponent(Array.from(atob(normalized),c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')).join('')));
+}
+function mapCloudChannel(c){
+  return {userId:c.id,googleSub:c.google_sub,email:c.email,name:c.name,handle:c.handle,description:c.description||'',
+    avatar:c.avatar_url||makeAvatar(c.name),banner:c.banner_url||null,showEmail:!!c.show_email,
+    createdAt:c.created_at?Date.parse(c.created_at):Date.now(),subscribers:0};
+}
+function mapCloudVideo(v){
+  const c=v.channels||{};
+  return {id:v.id,title:v.title||'',description:v.description||'',category:v.category||'Другое',duration:v.duration||'00:00',
+    videoUrl:v.video_url||'',cover:v.thumbnail_url||makeCover(v.title||'Видео',0),views:Number(v.views||0),
+    likes:Number(v.likes_count||0),dislikes:Number(v.dislikes_count||0),createdAt:v.created_at?Date.parse(v.created_at):Date.now(),
+    author:c.name||'Канал',authorHandle:c.handle||'',authorAvatar:c.avatar_url||makeAvatar(c.name||'Канал'),
+    ownerId:v.channel_id,cloud:true};
+}
+async function cloudLoadFeed(){
+  if(!supabaseClient || cloudBusy) return;
+  cloudBusy=true;
+  try{
+    const {data,error}=await supabaseClient.from('videos')
+      .select('*, channels(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(500);
+    if(error) throw error;
+    const cloud=(data||[]).map(mapCloudVideo);
+    const local=state.videos.filter(v=>!v.cloud);
+    state.videos=[...cloud,...local];
+    render();
+  }catch(e){ console.warn('Supabase feed:',e); cloudNotice('Не удалось загрузить облачную ленту: '+cloudError(e)); }
+  finally{ cloudBusy=false; }
+}
+async function cloudIncrementViews(videoId){
+  if(!supabaseClient) return;
+  const {error}=await supabaseClient.rpc('increment_views',{v_id:videoId});
+  if(error) { console.warn('increment_views:',error); return; }
+  const v=state.videos.find(x=>x.id===videoId); if(v) v.views=(v.views||0)+1;
+  render();
+}
+async function cloudFindChannel(sub,email){
+  const {data,error}=await supabaseClient.from('channels').select('*')
+    .or(`google_sub.eq.${sub},email.eq.${email}`).maybeSingle();
+  if(error) throw error;
+  return data;
+}
+async function cloudSyncGoogle(payload){
+  const row=await cloudFindChannel(payload.sub,payload.email);
+  if(!row){ ui.authStep='create'; save(); renderAuthModal(); return false; }
+  state.channel=mapCloudChannel(row);
+  state.auth={signedIn:true,provider:'google',userId:row.id,email:row.email,
+    googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',sessionNonce:uid()};
+  const {data:subs,error}=await supabaseClient.from('subscriptions').select('target_channel_id, channels:target_channel_id(id,name,handle,avatar_url)').eq('subscriber_id',row.id);
+  if(!error) state.subscriptions=(subs||[]).map(s=>({id:s.target_channel_id,name:s.channels?.name||'Канал',handle:s.channels?.handle||'',avatar:s.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
+  save(); closeModal('authModal'); render();
+  cloudNotice('Канал синхронизирован с Supabase.'); return true;
+}
+function cloudStoragePath(channelId,file){
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  const allowed=['mp4','webm','ogg','jpg','jpeg','png','webp'];
+  if(!allowed.includes(ext)) throw new Error('Недопустимое расширение файла');
+  return `${channelId}/${Date.now()}_${uid().replace(/[^a-zA-Z0-9]/g,'')}.${ext}`;
+}
+async function cloudUpload(bucket,file,kind){
+  const check=await SecurityService.validateFile(file,kind); if(!check.ok) throw new Error(check.error);
+  if(kind==='video' && file.size>50*1048576) throw new Error('Видео больше 50 МБ. Используйте прямую ссылку или уменьшите файл.');
+  const path=cloudStoragePath(state.channel.userId,file);
+  const {error}=await supabaseClient.storage.from(bucket).upload(path,file,{contentType:file.type,upsert:false});
+  if(error) throw error;
+  return supabaseClient.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+}
+if(!supabaseClient) {
+  setTimeout(()=>cloudNotice('Облачный режим не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY. Пока используется localStorage.'),700);
+}
+
 /* ---------- Google Identity Services ---------- */
 let googleLoaded = false;
 function initGIS(){
@@ -1257,6 +1348,10 @@ function handleGoogleCredential(response){
     state.auth = { signedIn:true, provider:'google', userId:'google:'+p.sub, email:p.email.toLowerCase(),
       googleName:sanitizeText(p.name,120), googlePicture:SecurityService.safeDataImage(p.picture) || (/^https:\/\/lh3\.googleusercontent\.com\//.test(p.picture||'')?p.picture:''),
       sessionNonce:expected };
+    if(supabaseClient){
+      cloudSyncGoogle(p).catch(err=>showAuthError('Ошибка синхронизации канала: '+cloudError(err)));
+      return;
+    }
     const existing = state.channelsByEmail[p.email.toLowerCase()] || state.registry.byUserId['google:'+p.sub];
     if (existing){
       state.channel = existing;
@@ -1899,6 +1994,7 @@ function setView(view, opts={}){
 function openVideo(id){
   const v=state.videos.find(x=>x.id===id); if(!v) return;
   v.views=(v.views||0)+1;
+  if(supabaseClient && v.cloud) cloudIncrementViews(v.id).catch(e=>console.warn(e));
   state.history=[id,...state.history.filter(x=>x!==id)].slice(0,100);
   ui.watchId=id; ui.view='watch'; setHash(id); save(); render(); $('#contentScroll').scrollTop=0;
 }
@@ -2414,7 +2510,7 @@ window.addEventListener('resize',updateCatIndicator);
 })();
 
 /* ---------- Boot ---------- */
-loadState(); applyBackground(); render(); initGIS(); IdentityRegistry.sync();
+loadState(); applyBackground(); render(); initGIS(); IdentityRegistry.sync(); if(supabaseClient) cloudLoadFeed();
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
 window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
