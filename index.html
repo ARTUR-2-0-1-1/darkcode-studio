@@ -1275,15 +1275,35 @@ async function cloudFindChannel(sub,email){
   return data;
 }
 async function cloudSyncGoogle(payload){
-  const row=await cloudFindChannel(payload.sub,payload.email);
-  if(!row){ ui.authStep='create'; save(); renderAuthModal(); return false; }
-  state.channel=mapCloudChannel(row);
-  state.auth={signedIn:true,provider:'google',userId:row.id,email:row.email,
-    googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',sessionNonce:uid()};
-  const {data:subs,error}=await supabaseClient.from('subscriptions').select('target_channel_id, channels:target_channel_id(id,name,handle,avatar_url)').eq('subscriber_id',row.id);
-  if(!error) state.subscriptions=(subs||[]).map(s=>({id:s.target_channel_id,name:s.channels?.name||'Канал',handle:s.channels?.handle||'',avatar:s.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
+  if(!supabaseClient) throw new Error('Supabase не настроен');
+  // Шаг создания разрешён только после успешного ответа БД: канал действительно отсутствует.
+  const row = await cloudFindChannel(payload.sub, payload.email);
+  if (!row) {
+    state.channel = null;
+    state.auth = {signedIn:true,provider:'google',userId:'google:'+payload.sub,
+      email:String(payload.email||'').toLowerCase(),googleName:sanitizeText(payload.name||'',120),
+      googlePicture:SecurityService.safeDataImage(payload.picture)||(/^https:\/\/lh3\.googleusercontent\.com\//.test(payload.picture||'')?payload.picture:''),
+      sessionNonce:state.auth.sessionNonce||uid()};
+    save();
+    ui.authStep = 'create';
+    $('#authModal').hidden = false;
+    renderAuthModal();
+    return false;
+  }
+  state.channel = mapCloudChannel(row);
+  state.auth = {signedIn:true,provider:'google',userId:row.id,email:row.email,
+    googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',
+    sessionNonce:state.auth.sessionNonce||uid()};
+  const {data:subs,error:subsError} = await supabaseClient.from('subscriptions')
+    .select('target_channel_id, channels:target_channel_id(id,name,handle,avatar_url)')
+    .eq('subscriber_id',row.id);
+  if (!subsError) state.subscriptions = (subs||[]).map(s=>({
+    id:s.target_channel_id,name:s.channels?.name||'Канал',handle:s.channels?.handle||'',
+    avatar:s.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
+  else console.warn('Не удалось восстановить подписки:',subsError);
   save(); closeModal('authModal'); render();
-  cloudNotice('Канал синхронизирован с Supabase.'); return true;
+  cloudNotice('Канал синхронизирован с Supabase.');
+  return true;
 }
 function cloudStoragePath(channelId,file){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -1349,7 +1369,7 @@ function handleGoogleCredential(response){
       googleName:sanitizeText(p.name,120), googlePicture:SecurityService.safeDataImage(p.picture) || (/^https:\/\/lh3\.googleusercontent\.com\//.test(p.picture||'')?p.picture:''),
       sessionNonce:expected };
     if(supabaseClient){
-      cloudSyncGoogle(p).catch(err=>showAuthError('Ошибка синхронизации канала: '+cloudError(err)));
+      cloudSyncGoogle(p).catch(err=>{ ui.authStep='signin'; renderAuthModal(); showAuthError('Не удалось проверить существующий канал: '+cloudError(err)); });
       return;
     }
     const existing = state.channelsByEmail[p.email.toLowerCase()] || state.registry.byUserId['google:'+p.sub];
@@ -1368,15 +1388,24 @@ function showAuthError(msg){
 }
 
 /* ---------- Auth gating ---------- */
-function isReady(){ return state.auth.signedIn && !!state.channel; }
-function requireAuth(action){
+function isReady(){ return !!state.channel && state.auth.signedIn === true; }
+function openAuthModal(action){
   if (isReady()) return true;
-  ui.authContext = action ? `Чтобы ${action}, войдите через Gmail и создайте канал.` : 'Войдите через Gmail, чтобы пользоваться всеми функциями DarkCode Studio.';
+  // Устаревший signedIn из localStorage не означает, что канал восстановлен.
+  if (!state.channel) {
+    state.auth.signedIn = false;
+    state.auth.userId = '';
+    state.auth.provider = null;
+  }
+  ui.authContext = action
+    ? `Чтобы ${action}, войдите через Gmail и откройте свой канал.`
+    : 'Войдите через Gmail, чтобы пользоваться всеми функциями DarkCode Studio.';
   ui.authStep = 'signin';
-  renderAuthModal();
   $('#authModal').hidden = false;
+  renderAuthModal();
   return false;
 }
+function requireAuth(action){ return openAuthModal(action); }
 function renderAuthModal(){
   const body = $('#authBody'), title = $('#authTitle');
   if (ui.authStep === 'signin'){
@@ -1409,7 +1438,7 @@ function renderAuthModal(){
           save(); closeModal('authModal'); render();
           toast('Вход выполнен', `Канал «${existing.name}» восстановлен`);
         } else {
-          save(); ui.authStep='create'; renderAuthModal();
+          save(); ui.authStep = 'create'; renderAuthModal();
         }
       };
       $('#localLoginBtn').addEventListener('click', submitLocal);
@@ -1432,7 +1461,12 @@ function renderAuthModal(){
       <div class="form-error" id="authError" hidden></div>
       <p class="hint" style="margin:4px 0 16px">Подписчиков: 0 · Видео: 0 · Просмотров: 0</p>
       <button class="primary-btn" type="button" id="createChannelBtn" style="width:100%">Создать канал</button>
+      <button class="ghost-btn" type="button" id="backToGoogleSignInBtn" style="width:100%;margin-top:10px">Уже есть канал? Войти через Google</button>
     </div>`;
+    $('#backToGoogleSignInBtn').addEventListener('click', () => {
+      ui.authStep = 'signin';
+      renderAuthModal();
+    });
     const validate = () => {
       const name = sanitizeText($('#chName').value,40), rawHandle = $('#chHandle').value.trim().replace(/^@/,'');
       const res = IdentityRegistry.check(name, rawHandle, state.auth.email, state.auth.userId);
