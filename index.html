@@ -1252,7 +1252,7 @@ async function cloudLoadFeed(){
   cloudBusy=true;
   try{
     const {data,error}=await supabaseClient.from('videos')
-      .select('*, channels(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(500);
+      .select('*, channels!channel_id(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(500);
     if(error) throw error;
     const cloud=(data||[]).map(mapCloudVideo);
     const local=state.videos.filter(v=>!v.cloud);
