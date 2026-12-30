@@ -1372,7 +1372,7 @@ function isReady(){ return state.auth.signedIn && !!state.channel; }
 function requireAuth(action){
   if (isReady()) return true;
   ui.authContext = action ? `Чтобы ${action}, войдите через Gmail и создайте канал.` : 'Войдите через Gmail, чтобы пользоваться всеми функциями DarkCode Studio.';
-  ui.authStep = state.auth.signedIn ? 'create' : 'signin';
+  ui.authStep = 'signin';
   renderAuthModal();
   $('#authModal').hidden = false;
   return false;
