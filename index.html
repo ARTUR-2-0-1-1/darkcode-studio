@@ -760,7 +760,6 @@ try{
   return;
 }
 
-const STORE_KEY = 'dc_studio_live_v1';
 const PLACEHOLDER = 'ВСТАВЬТЕ_СЮДА_CLIENT_ID';
 const GIS_ENABLED = GOOGLE_CLIENT_ID !== PLACEHOLDER && /^https:$/.test(location.protocol);
 const $  = (s, root = document) => root.querySelector(s);
@@ -923,7 +922,7 @@ function makeCover(title, seed = 0){
   x.strokeStyle='rgba(255,255,255,.28)'; x.lineWidth=1; const b=26,s=14;
   [[b,b,1,1],[640-b,b,-1,1],[b,360-b,1,-1],[640-b,360-b,-1,-1]].forEach(([px,py,dx,dy])=>{x.beginPath();x.moveTo(px+dx*s,py);x.lineTo(px,py);x.lineTo(px,py+dy*s);x.stroke();});
   x.fillStyle='#EAEAEA'; x.font='600 15px Consolas, monospace'; x.fillText('</> DarkCode Studio',44,64);
-  x.fillStyle='rgba(234,234,234,.42)'; x.font='11px Consolas, monospace'; x.fillText('LOCAL ARCHIVE  /  '+String(seed+1).padStart(3,'0'),44,86);
+  x.fillStyle='rgba(234,234,234,.42)'; x.font='11px Consolas, monospace'; x.fillText('DARKCODE STUDIO  /  '+String(seed+1).padStart(3,'0'),44,86);
   const words = String(title||'Untitled').split(' '); let line='', lines=[];
   for(const w of words){ if((line+' '+w).trim().length>29){lines.push(line.trim());line=w;} else line+=' '+w; }
   if(line) lines.push(line.trim());
@@ -936,12 +935,8 @@ function makeCover(title, seed = 0){
 function defaultState(){
   return {
     version:4,
-    auth:{ signedIn:false, provider:null, userId:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' },
+    auth:{ signedIn:false, provider:null, userId:'', googleSub:'', supabaseUid:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' },
     channel:null,
-    /* Реестр уникальности: привязка к неизменяемому userId (sub Google / UUID),
-       один ник / @handle — один пользователь. Готов к синхронизации с БД. */
-    registry:{ names:{}, handles:{}, byEmail:{}, byUserId:{} },
-    channelsByEmail:{},
     settings:{
       notifications:true, notifyNewVideos:true, notifyReplies:true,
       quality:'auto', autoplayNext:true, showSubscriptions:true,
@@ -952,141 +947,8 @@ function defaultState(){
     comments:{}, reactions:{}, commentReactions:{}, notifications:[]
   };
 }
-/* ---------- SafeStorage: проверка схемы и защита от повреждения localStorage ---------- */
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+/* ---------- In-memory UI state; persistent content lives in Supabase ---------- */
 const isStr = (v, max = 2000) => typeof v === 'string' && v.length <= max;
-function validateState(raw){
-  if (!isObj(raw)) return null;
-  const base = defaultState();
-  const clean = { ...base,
-    auth:{ ...base.auth,
-      signedIn:raw.auth?.signedIn === true,
-      provider:['google','local'].includes(raw.auth?.provider) ? raw.auth.provider : null,
-      userId:isStr(raw.auth?.userId,128) ? raw.auth.userId : '',
-      email:isStr(raw.auth?.email,160) && /^[a-z0-9._%+-]+@gmail\.com$/i.test(raw.auth.email) ? raw.auth.email.toLowerCase() : '',
-      googleName:isStr(raw.auth?.googleName,120) ? sanitizeText(raw.auth.googleName,120) : '',
-      googlePicture:SecurityService.safeDataImage(raw.auth?.googlePicture) || (/^https:\/\/lh3\.googleusercontent\.com\//.test(raw.auth?.googlePicture||'') ? raw.auth.googlePicture : '')
-    },
-    settings:{ ...base.settings },
-    registry:{ names:{}, handles:{}, byEmail:{}, byUserId:{} },
-    channelsByEmail:{},
-    videos:[], subscriptions:[], favorites:[], history:[], playlists:[],
-    comments:{}, reactions:{}, commentReactions:{}, notifications:[]
-  };
-  if (!clean.auth.signedIn || !clean.auth.userId || !clean.auth.email){ clean.auth = base.auth; clean.channel = null; }
-  const s = isObj(raw.settings) ? raw.settings : {};
-  clean.settings.notifications = s.notifications !== false;
-  clean.settings.notifyNewVideos = s.notifyNewVideos !== false;
-  clean.settings.notifyReplies = s.notifyReplies !== false;
-  clean.settings.autoplayNext = s.autoplayNext !== false;
-  clean.settings.showSubscriptions = s.showSubscriptions !== false;
-  clean.settings.quality = ['auto','1080p','720p','480p'].includes(s.quality) ? s.quality : 'auto';
-  clean.settings.trailIntensity = ['off','low','medium','high'].includes(s.trailIntensity) ? s.trailIntensity : 'medium';
-  clean.settings.bgImage = SecurityService.safeDataImage(s.bgImage);
-  clean.settings.bgDim = clamp(Number(s.bgDim) || 0, 0, 90);
-  clean.settings.bgBlur = clamp(Number(s.bgBlur) || 0, 0, 30);
-  clean.settings.bgScale = clamp(Number(s.bgScale) || 100, 100, 160);
-  clean.sessionSeconds = clamp(Math.floor(Number(raw.sessionSeconds)||0),0,86400*30);
-  clean.totalSeconds = clamp(Math.floor(Number(raw.totalSeconds)||0),0,86400*3650);
-  /* Канал */
-  if (isObj(raw.channel) && clean.auth.signedIn){
-    const c = raw.channel, h = SecurityService.validateHandle(c.handle);
-    if (isStr(c.name,40) && h.ok && isStr(c.userId,128)) clean.channel = {
-      userId:String(c.userId), name:sanitizeText(c.name,40), handle:h.handle,
-      description:sanitizeText(c.description,240), avatar:SecurityService.safeDataImage(c.avatar) || makeAvatar(c.name),
-      banner:SecurityService.safeDataImage(c.banner), createdAt:Number(c.createdAt)||Date.now(), subscribers:0
-    };
-  }
-  /* Реестр */
-  if (isObj(raw.registry)){
-    ['names','handles','byEmail','byUserId'].forEach(k=>{ if (isObj(raw.registry[k])) clean.registry[k] = raw.registry[k]; });
-    Object.keys(clean.registry).forEach(k=>{
-      Object.keys(clean.registry[k]).forEach(key=>{
-        const rec = clean.registry[k][key];
-        if (!isObj(rec) || !isStr(rec.email,160) || !isStr(rec.userId,128)) delete clean.registry[k][key];
-      });
-    });
-  }
-  if (isObj(raw.channelsByEmail)){
-    Object.keys(raw.channelsByEmail).forEach(email=>{
-      if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) return;
-      const c = raw.channelsByEmail[email];
-      if (!isObj(c) || !isStr(c.name,40)) return;
-      const h = SecurityService.validateHandle(c.handle);
-      if (!h.ok) return;
-      clean.channelsByEmail[email] = { ...c, name:sanitizeText(c.name,40), handle:h.handle,
-        description:sanitizeText(c.description,240), avatar:SecurityService.safeDataImage(c.avatar)||makeAvatar(c.name),
-        banner:SecurityService.safeDataImage(c.banner), subscribers:0 };
-    });
-  }
-  /* Видео */
-  if (Array.isArray(raw.videos)) clean.videos = raw.videos.slice(0,500).filter(v=>isObj(v) && isStr(v.id,80) && isStr(v.title,120) && isStr(v.author,40)).map(v=>({
-    id:v.id, title:sanitizeText(v.title,120), description:sanitizeText(v.description,800),
-    category:['Игры','Музыка','ИИ','Техника'].includes(v.category)?v.category:'Техника',
-    duration:isStr(v.duration,20)?v.duration:'00:00', author:sanitizeText(v.author,40),
-    authorHandle:isStr(v.authorHandle,24)?v.authorHandle:'', authorAvatar:SecurityService.safeDataImage(v.authorAvatar)||makeAvatar(v.author),
-    ownerId:isStr(v.ownerId,128)?v.ownerId:'',
-    cover:SecurityService.safeDataImage(v.cover),
-    views:clamp(Math.floor(Number(v.views)||0),0,1e9), likes:clamp(Math.floor(Number(v.likes)||0),0,1e9),
-    dislikes:clamp(Math.floor(Number(v.dislikes)||0),0,1e9), createdAt:Number(v.createdAt)||Date.now(),
-    isDemo:v.isDemo === true, videoData:SecurityService.safeDataVideo(v.videoData)
-  }));
-  const ids = new Set(clean.videos.map(v=>v.id));
-  const cleanIds = (arr,max=500) => Array.isArray(arr) ? arr.filter(x=>typeof x==='string' && ids.has(x)).slice(0,max) : [];
-  clean.favorites = cleanIds(raw.favorites);
-  clean.history = cleanIds(raw.history);
-  clean.subscriptions = Array.isArray(raw.subscriptions) ? raw.subscriptions.slice(0,300).filter(s=>isObj(s)&&isStr(s.name,40)).map(s=>({
-    id:isStr(s.id,80)?s.id:uid(), name:sanitizeText(s.name,40), handle:isStr(s.handle,24)?s.handle:'',
-    avatar:SecurityService.safeDataImage(s.avatar)||makeAvatar(s.name),
-    subscribed:s.subscribed !== false, subscribedToMe:false
-  })) : [];
-  clean.playlists = Array.isArray(raw.playlists) ? raw.playlists.slice(0,100).filter(p=>isObj(p)&&isStr(p.name,40)).map(p=>({
-    id:isStr(p.id,80)?p.id:uid(), name:sanitizeText(p.name,40), videoIds:Array.isArray(p.videoIds)?p.videoIds.filter(x=>ids.has(x)).slice(0,500):[],
-    createdAt:Number(p.createdAt)||Date.now()
-  })) : [];
-  const sanitizeComment = (c,parentId='') => isObj(c) && isStr(c.text,300) ? {
-    id:isStr(c.id,80)?c.id:uid(), replyTo:parentId, author:sanitizeText(c.author,40), handle:isStr(c.handle,24)?c.handle:'',
-    avatar:SecurityService.safeDataImage(c.avatar)||makeAvatar(c.author), text:sanitizeText(c.text,300),
-    time:Number(c.time)||Date.now(), likes:clamp(Math.floor(Number(c.likes)||0),0,1e6), dislikes:clamp(Math.floor(Number(c.dislikes)||0),0,1e6),
-    replies:Array.isArray(c.replies)?c.replies.slice(0,100).map(r=>sanitizeComment(r,c.id)).filter(Boolean):[]
-  } : null;
-  if (isObj(raw.comments)) Object.keys(raw.comments).forEach(vid=>{
-    if (!ids.has(vid) || !Array.isArray(raw.comments[vid])) return;
-    clean.comments[vid]=raw.comments[vid].slice(0,500).map(c=>sanitizeComment(c)).filter(Boolean);
-  });
-  if (isObj(raw.reactions)) Object.keys(raw.reactions).forEach(vid=>{
-    if (ids.has(vid) && ['like','dislike'].includes(raw.reactions[vid])) clean.reactions[vid]=raw.reactions[vid];
-  });
-  if (isObj(raw.commentReactions)) Object.keys(raw.commentReactions).forEach(cid=>{
-    if (['like','dislike'].includes(raw.commentReactions[cid])) clean.commentReactions[cid]=raw.commentReactions[cid];
-  });
-  clean.notifications = Array.isArray(raw.notifications) ? raw.notifications.slice(0,40).filter(n=>isObj(n)&&isStr(n.title,120)).map(n=>({
-    id:isStr(n.id,80)?n.id:uid(), title:sanitizeText(n.title,120), text:sanitizeText(n.text,300), time:Number(n.time)||Date.now(), read:n.read===true
-  })) : [];
-  return clean;
-}
-const SafeStorage = {
-  read(){
-    try{
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return defaultState();
-      const valid = validateState(JSON.parse(raw));
-      if (valid) return valid;
-      localStorage.setItem(STORE_KEY+'_corrupt_'+Date.now(), raw.slice(0,10000));
-      return defaultState();
-    }catch(err){
-      console.warn('SafeStorage read failed', err);
-      return defaultState();
-    }
-  },
-  write(data){
-    const valid = validateState(data);
-    if (!valid) throw new Error('Schema validation failed');
-    localStorage.setItem(STORE_KEY, JSON.stringify(valid));
-    return valid;
-  }
-};
-
 let state = defaultState();
 const mediaCache = {}, pendingFiles = {};
 const ui = {
@@ -1097,106 +959,18 @@ const ui = {
   cropSrc:null, cropZoom:1, cropX:0, cropY:0, cropCallback:null
 };
 
-/* ---------- Identity registry: привязка к userId + защита от омоглифов ---------- */
-const nameKey = (v) => SecurityService.skeleton(v).toLowerCase().replace(/\s+/g,' ');
+/* ---------- Identity helpers ---------- */
+const nameKey = (v) => String(v || '').toLowerCase().replace(/\\s+/g,' ');
 const handleKey = (v) => String(v || '').trim().replace(/^@/,'').toLowerCase();
-const IdentityRegistry = {
-  /* СЕРВЕР: уникальность nick/handle и один канал на user_id обеспечиваются
-     UNIQUE-индексами в БД + RLS: users.user_id = auth.uid(). */
-  remoteAdapter:null,
-  async sync(){
-    if (!this.remoteAdapter || typeof this.remoteAdapter.fetchAll !== 'function') return;
-    try{
-      const data = await this.remoteAdapter.fetchAll();
-      (data?.users || []).forEach(u => { if (u.email && u.name && u.handle && u.userId)
-        this.register(u.email, u.name, u.handle, null, u.userId, u.registeredAt || Date.now(), true); });
-      save();
-    }catch(err){ console.warn('Registry sync failed', err); }
-  },
-  ownerOfName(name){ return state.registry.names[nameKey(name)] || null; },
-  ownerOfHandle(handle){ return state.registry.handles[handleKey(handle)] || null; },
-  byEmail(email){ return state.registry.byEmail[String(email||'').toLowerCase()] || null; },
-  byUserId(userId){ return state.registry.byUserId[String(userId||'')] || null; },
-  check(name, handle, email, ownUserId = ''){
-    const cleanName = sanitizeText(name,40), e = String(email||'').toLowerCase(), own = String(ownUserId||'');
-    const n = nameKey(cleanName), hv = SecurityService.validateHandle(handle);
-    const nameOwner = this.ownerOfName(n), handleOwner = this.ownerOfHandle(handle);
-    const nameTaken = !!nameOwner && nameOwner.userId !== own;
-    const handleTaken = !!handleOwner && handleOwner.userId !== own;
-    const userIdBound = !!this.byUserId(own);
-    const emailBound = !!this.byEmail(e) && this.byEmail(e).userId !== own;
-    const suggestionName = `${cleanName || 'name'}123`, suggestionHandle = `@${handleKey(handle) || 'handle'}123`;
-    let error = '';
-    if (userIdBound || emailBound) error = 'На эту почту уже привязан канал. Войдите с ней, чтобы открыть его.';
-    else if (nameTaken || handleTaken) error = `Этот никнейм / @handle уже занят другим пользователем. Попробуйте, например, ${suggestionName} или ${suggestionHandle}`;
-    else if (cleanName.length < 2) error = 'Название канала: от 2 до 40 символов';
-    else if (!hv.ok) error = hv.error;
-    return { ok:!error, error, nameTaken, handleTaken, handle:hv.handle, suggestionName, suggestionHandle };
-  },
-  register(email, name, handle, channel = null, userId = '', ts = Date.now(), keepChannel = false){
-    const e = String(email || '').toLowerCase(), uidVal = String(userId || state.auth.userId || SecurityService.newUserKey());
-    if (!keepChannel) this.release(uidVal, e);
-    else { const old = this.byUserId(uidVal); if (old){
-      delete state.registry.names[nameKey(old.name)]; delete state.registry.handles[handleKey(old.handle)];
-      delete state.registry.byEmail[old.email]; delete state.registry.byUserId[uidVal];
-    }}
-    const cleanName = sanitizeText(name,40), h = handleKey(handle);
-    const record = { email:e, userId:uidVal, name:cleanName, handle:h, registeredAt:ts };
-    state.registry.names[nameKey(cleanName)] = record;
-    state.registry.handles[h] = record;
-    state.registry.byEmail[e] = record;
-    state.registry.byUserId[uidVal] = record;
-    if (channel) state.channelsByEmail[e] = { ...channel, userId:uidVal };
-    if (this.remoteAdapter && typeof this.remoteAdapter.claim === 'function') this.remoteAdapter.claim(record).catch(()=>{});
-    return record;
-  },
-  release(userId, email = ''){
-    const uidVal = String(userId||''), e = String(email||'').toLowerCase();
-    const prev = this.byUserId(uidVal) || this.byEmail(e);
-    if (prev){
-      delete state.registry.names[nameKey(prev.name)];
-      delete state.registry.handles[handleKey(prev.handle)];
-      delete state.registry.byEmail[prev.email];
-      delete state.registry.byUserId[prev.userId];
-      delete state.channelsByEmail[prev.email];
-    }
-  }
-};
 
 /* ---------- Persistence ---------- */
-function loadState(){
-  state = SafeStorage.read();
-  for (const v of state.videos){
-    if (v.videoData && SecurityService.safeDataVideo(v.videoData)){
-      try{ mediaCache[v.id] = SecurityService.createObjectUrl(dataUrlToBlob(v.videoData)); }catch(_){}
-    }
-  }
-}
-function dataUrlToBlob(dataUrl){
-  const [head, body] = dataUrl.split(','), mime = head.match(/:(.*?);/)[1];
-  const bin = atob(body), arr = new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
-  return new Blob([arr], {type:mime});
-}
-let saveTimer = null;
-function save(){ clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 120); }
-function persistNow(){
-  try{ SafeStorage.write(state); }
-  catch(err){
-    let dropped = 0;
-    for(let i=state.videos.length-1;i>=0 && err;i--){
-      if(state.videos[i].videoData){ delete state.videos[i].videoData; dropped++; }
-      try{ SafeStorage.write(state); err=null; }catch(e){ err=e; }
-    }
-    if(err){ state.settings.bgImage=null; try{ SafeStorage.write(state); }catch(e){} }
-    if(dropped) toast('Хранилище', `Медиа ${dropped} видео(о) доступно до перезагрузки; обложки и данные сохранены.`);
-  }
-  updateStorageInfo();
-}
+function loadState(){ state = defaultState(); }
+function save(){ updateStorageInfo(); }
+function persistNow(){ updateStorageInfo(); }
 function updateStorageInfo(){
   const el = $('#storageInfo'); if (!el) return;
-  let bytes=0; try{ bytes=(localStorage.getItem(STORE_KEY)||'').length*2; }catch(_){}
-  el.textContent = `Занято ${(bytes/1024).toFixed(1)} КБ из ~5120 КБ · Видео: ${state.videos.length} · Файлы крупнее 1,5 МБ хранятся в текущей сессии`;
+  let bytes=0; 
+  el.textContent = `Облачное хранилище Supabase · Видео: ${state.videos.length} хранятся в текущей сессии`;
 }
 
 function toast(title, text){
@@ -1220,7 +994,9 @@ function pushNotification(title, text){
 const SUPABASE_READY = !!(SUPABASE_URL && SUPABASE_ANON_KEY &&
   !SUPABASE_URL.includes("ВСТАВЬТЕ") && !SUPABASE_ANON_KEY.includes("ВСТАВЬТЕ"));
 const supabaseClient = SUPABASE_READY && window.supabase?.createClient
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}
+    })
   : null;
 let cloudBusy = false;
 function cloudNotice(message){
@@ -1228,7 +1004,7 @@ function cloudNotice(message){
   if(!el){ el=document.createElement('div'); el.id='cloudNotice'; el.style.cssText='position:fixed;z-index:9999;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(680px,calc(100vw - 32px));padding:12px 16px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:#151515;color:#eee;font:13px/1.5 system-ui;box-shadow:0 12px 40px #0009';document.body.appendChild(el); }
   el.textContent=message; el.hidden=false;
 }
-function cloudError(e){ return String(e?.message||e?.details||e||'Ошибка облачного сервиса').slice(0,240); }
+function cloudError(e){ return String(e?.message||e?.details||e?.hint||e||'Ошибка облачного сервиса').slice(0,1200); }
 function decodeGooglePayload(jwt){
   const part=String(jwt||'').split('.')[1]; if(!part) throw new Error('Некорректный Google ID token');
   const normalized=part.replace(/-/g,'+').replace(/_/g,'/');
@@ -1255,8 +1031,13 @@ async function cloudLoadFeed(){
       .select('*, channels!channel_id(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(500);
     if(error) throw error;
     const cloud=(data||[]).map(mapCloudVideo);
-    const local=state.videos.filter(v=>!v.cloud);
-    state.videos=[...cloud,...local];
+    const {data:allReactions,error:reactionError}=await supabaseClient.from('video_reactions').select('video_id,type');
+    if(reactionError) console.warn('Не удалось загрузить счётчики реакций:',reactionError);
+    const counts={};
+    (allReactions||[]).forEach(r=>{const c=counts[r.video_id]||(counts[r.video_id]={like:0,dislike:0});if(r.type==='like')c.like++;else if(r.type==='dislike')c.dislike++;});
+    cloud.forEach(v=>{v.likes=counts[v.id]?.like||0;v.dislikes=counts[v.id]?.dislike||0;});
+    state.videos=cloud;
+    if(state.channel){ await cloudLoadSubscriptions(); await cloudLoadVideoReactions(); }
     render();
   }catch(e){ console.warn('Supabase feed:',e); cloudNotice('Не удалось загрузить облачную ленту: '+cloudError(e)); }
   finally{ cloudBusy=false; }
@@ -1269,10 +1050,62 @@ async function cloudIncrementViews(videoId){
   render();
 }
 async function cloudFindChannel(sub,email){
-  const {data,error}=await supabaseClient.from('channels').select('*')
-    .or(`google_sub.eq.${sub},email.eq.${email}`).maybeSingle();
+  if(!supabaseClient) throw new Error('Supabase не настроен');
+  if(sub){
+    const bySub=await supabaseClient.from('channels').select('*').eq('google_sub',sub).maybeSingle();
+    if(bySub.error) throw bySub.error;
+    if(bySub.data) return bySub.data;
+  }
+  if(email){
+    const byEmail=await supabaseClient.from('channels').select('*').eq('email',String(email).toLowerCase()).maybeSingle();
+    if(byEmail.error) throw byEmail.error;
+    if(byEmail.data) return byEmail.data;
+  }
+  return null;
+}
+async function cloudCheckChannelIdentity(name,handle,ownId=''){
+  if(!supabaseClient) throw new Error('Supabase не настроен');
+  const cleanName=sanitizeText(name,40), cleanHandle=handleKey(handle);
+  const [{data:names,error:nameError},{data:handles,error:handleError}]=await Promise.all([
+    supabaseClient.from('channels').select('id,name').ilike('name',cleanName),
+    supabaseClient.from('channels').select('id,handle').ilike('handle',cleanHandle)
+  ]);
+  if(nameError) throw nameError; if(handleError) throw handleError;
+  const nameTaken=(names||[]).some(x=>x.id!==ownId),handleTaken=(handles||[]).some(x=>x.id!==ownId);
+  if(nameTaken||handleTaken) return {ok:false,error:'Название канала или @handle уже заняты. Выберите другие.'};
+  return {ok:true,handle:cleanHandle};
+}
+function mapCloudComment(row){
+  const c=row.channels||{};
+  return {id:row.id,author:c.name||'Канал',handle:c.handle||'',avatar:c.avatar_url||makeAvatar(c.name||'Канал'),
+    text:row.content||'',time:row.created_at?Date.parse(row.created_at):Date.now(),
+    likes:Number(row.likes_count||0),dislikes:0,replies:[],ownerId:row.channel_id};
+}
+async function cloudLoadVideoReactions(){
+  if(!supabaseClient||!state.channel)return;
+  const {data,error}=await supabaseClient.from('video_reactions').select('video_id,type').eq('channel_id',state.channel.userId);
   if(error) throw error;
-  return data;
+  state.reactions={};
+  (data||[]).forEach(r=>{state.reactions[r.video_id]=r.type;});
+}
+async function cloudLoadSubscriptions(){
+  if(!supabaseClient||!state.channel)return;
+  const {data,error}=await supabaseClient.from('subscriptions')
+    .select('target_channel_id, channels:target_channel_id(id,name,handle,avatar_url)')
+    .eq('subscriber_id',state.channel.userId);
+  if(error) throw error;
+  state.subscriptions=(data||[]).map(x=>({id:x.target_channel_id,name:x.channels?.name||'Канал',
+    handle:x.channels?.handle||'',avatar:x.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
+}
+async function cloudLoadComments(videoId){
+  if(!supabaseClient)return;
+  const {data,error}=await supabaseClient.from('comments')
+    .select('*, channels!channel_id(id,name,handle,avatar_url)')
+    .eq('video_id',videoId).order('created_at',{ascending:false});
+  if(error) throw error;
+  const rows=data||[], roots=rows.filter(x=>!x.parent_id).map(mapCloudComment);
+  rows.filter(x=>x.parent_id).forEach(x=>{const parent=roots.find(r=>r.id===x.parent_id);if(parent)parent.replies.push(mapCloudComment(x));});
+  state.comments[videoId]=roots;
 }
 async function cloudSyncGoogle(payload){
   if(!supabaseClient) throw new Error('Supabase не настроен');
@@ -1280,7 +1113,7 @@ async function cloudSyncGoogle(payload){
   const row = await cloudFindChannel(payload.sub, payload.email);
   if (!row) {
     state.channel = null;
-    state.auth = {signedIn:true,provider:'google',userId:'google:'+payload.sub,
+    state.auth = {signedIn:true,provider:'google',userId:'google:'+payload.sub,googleSub:payload.sub,supabaseUid:state.auth.supabaseUid||'',
       email:String(payload.email||'').toLowerCase(),googleName:sanitizeText(payload.name||'',120),
       googlePicture:SecurityService.safeDataImage(payload.picture)||(/^https:\/\/lh3\.googleusercontent\.com\//.test(payload.picture||'')?payload.picture:''),
       sessionNonce:state.auth.sessionNonce||uid()};
@@ -1291,19 +1124,44 @@ async function cloudSyncGoogle(payload){
     return false;
   }
   state.channel = mapCloudChannel(row);
-  state.auth = {signedIn:true,provider:'google',userId:row.id,email:row.email,
+  state.auth = {signedIn:true,provider:'google',userId:row.id,googleSub:payload.sub,supabaseUid:state.auth.supabaseUid||'',email:row.email,
     googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',
     sessionNonce:state.auth.sessionNonce||uid()};
-  const {data:subs,error:subsError} = await supabaseClient.from('subscriptions')
-    .select('target_channel_id, channels:target_channel_id(id,name,handle,avatar_url)')
-    .eq('subscriber_id',row.id);
-  if (!subsError) state.subscriptions = (subs||[]).map(s=>({
-    id:s.target_channel_id,name:s.channels?.name||'Канал',handle:s.channels?.handle||'',
-    avatar:s.channels?.avatar_url||makeAvatar('Канал'),subscribed:true}));
-  else console.warn('Не удалось восстановить подписки:',subsError);
+  await cloudLoadSubscriptions();
+  await cloudLoadVideoReactions();
   save(); closeModal('authModal'); render();
-  cloudNotice('Канал синхронизирован с Supabase.');
+  await cloudLoadFeed(); cloudNotice('Канал синхронизирован с Supabase.');
   return true;
+}
+async function cloudRestoreSession(){
+  if(!supabaseClient) return;
+  try{
+    const {data,error}=await supabaseClient.auth.getSession();
+    if(error) throw error;
+    const user=data?.session?.user;
+    if(user){
+      const identity=(user.identities||[]).find(x=>x.provider==='google');
+      const sub=user.user_metadata?.sub||identity?.identity_data?.sub||identity?.id||'';
+      const email=String(user.email||'').toLowerCase();
+      if(sub||email){
+        const row=await cloudFindChannel(sub,email);
+        if(row){
+          state.channel=mapCloudChannel(row);
+          state.auth={signedIn:true,provider:'google',userId:row.id,googleSub:row.google_sub||sub,
+            supabaseUid:user.id,email:row.email||email,googleName:user.user_metadata?.full_name||row.name,
+            googlePicture:user.user_metadata?.avatar_url||row.avatar_url||'',sessionNonce:''};
+          await cloudLoadSubscriptions(); await cloudLoadVideoReactions();
+        }else{
+          state.channel=null;
+          state.auth={signedIn:true,provider:'google',userId:'google:'+sub,googleSub:sub,
+            supabaseUid:user.id,email,googleName:user.user_metadata?.full_name||'',
+            googlePicture:user.user_metadata?.avatar_url||'',sessionNonce:''};
+          ui.authStep='create'; $('#authModal').hidden=false; renderAuthModal();
+        }
+      }
+    }
+  }catch(e){cloudNotice('Не удалось восстановить сессию Supabase: '+cloudError(e));}
+  await cloudLoadFeed();
 }
 function cloudStoragePath(channelId,file){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -1320,7 +1178,7 @@ async function cloudUpload(bucket,file,kind){
   return supabaseClient.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 if(!supabaseClient) {
-  setTimeout(()=>cloudNotice('Облачный режим не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY. Пока используется localStorage.'),700);
+  setTimeout(()=>cloudNotice('Облачный режим не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY. Данные сайта сохраняются только в Supabase.'),700);
 }
 
 /* ---------- Google Identity Services ---------- */
@@ -1357,30 +1215,28 @@ function renderGoogleButton(){
     theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ru'
   });
 }
-function handleGoogleCredential(response){
+async function handleGoogleCredential(response){
   try{
-    let expected = null;
-    try{ expected = sessionStorage.getItem('dcs_oauth_state'); sessionStorage.removeItem('dcs_oauth_state'); }catch(_){}
-    if (!expected) throw new Error('Сессия входа истекла или уже использована. Повторите вход.');
-    const check = SecurityService.validateGoogleToken(response?.credential, GOOGLE_CLIENT_ID);
-    if (!check.ok) throw new Error(check.error);
-    const p = check.payload;
-    state.auth = { signedIn:true, provider:'google', userId:'google:'+p.sub, email:p.email.toLowerCase(),
-      googleName:sanitizeText(p.name,120), googlePicture:SecurityService.safeDataImage(p.picture) || (/^https:\/\/lh3\.googleusercontent\.com\//.test(p.picture||'')?p.picture:''),
-      sessionNonce:expected };
-    if(supabaseClient){
-      cloudSyncGoogle(p).catch(err=>{ ui.authStep='signin'; renderAuthModal(); showAuthError('Не удалось проверить существующий канал: '+cloudError(err)); });
-      return;
-    }
-    const existing = state.channelsByEmail[p.email.toLowerCase()] || state.registry.byUserId['google:'+p.sub];
-    if (existing){
-      state.channel = existing;
-      save(); closeModal('authModal'); render();
-      toast('Вход выполнен', `Канал «${existing.name}» восстановлен`);
-    } else {
-      save(); ui.authStep='create'; renderAuthModal();
-    }
-  }catch(err){ showAuthError(err.message || 'Не удалось проверить аккаунт Google'); }
+    let expected=null;
+    try{expected=sessionStorage.getItem('dcs_oauth_state');sessionStorage.removeItem('dcs_oauth_state');}catch(_){}
+    if(!expected) throw new Error('Сессия входа истекла или уже использована. Повторите вход.');
+    if(!supabaseClient) throw new Error('Supabase не настроен');
+    const check=SecurityService.validateGoogleToken(response?.credential,GOOGLE_CLIENT_ID);
+    if(!check.ok) throw new Error(check.error);
+    const p=check.payload;
+    // Supabase verifies Google's ID-token signature and creates an authenticated session.
+    const {data,error}=await supabaseClient.auth.signInWithIdToken({provider:'google',token:response.credential});
+    if(error) throw new Error('Supabase Auth: '+error.message);
+    if(!data?.user||!data?.session) throw new Error('Supabase Auth не вернул пользовательскую сессию');
+    state.auth={signedIn:true,provider:'google',userId:'google:'+p.sub,googleSub:p.sub,
+      supabaseUid:data.user.id,email:p.email.toLowerCase(),googleName:sanitizeText(p.name,120),
+      googlePicture:SecurityService.safeDataImage(p.picture)||(/^https:\/\/lh3\.googleusercontent\.com\//.test(p.picture||'')?p.picture:''),
+      sessionNonce:expected};
+    await cloudSyncGoogle(p);
+  }catch(err){
+    ui.authStep='signin';renderAuthModal();
+    showAuthError(err.message||'Не удалось проверить аккаунт Google');
+  }
 }
 function showAuthError(msg){
   const box = $('#authError'); if (!box) return;
@@ -1388,10 +1244,10 @@ function showAuthError(msg){
 }
 
 /* ---------- Auth gating ---------- */
-function isReady(){ return !!state.channel && state.auth.signedIn === true; }
+function isReady(){ return !!(supabaseClient && state.channel && state.auth.signedIn === true && state.channel.userId); }
 function openAuthModal(action){
   if (isReady()) return true;
-  // Устаревший signedIn из localStorage не означает, что канал восстановлен.
+  // Сама отметка signedIn не означает, что канал восстановлен из Supabase.
   if (!state.channel) {
     state.auth.signedIn = false;
     state.auth.userId = '';
@@ -1412,46 +1268,23 @@ function renderAuthModal(){
     title.textContent = 'Вход через Gmail';
     const modeNote = GIS_ENABLED
       ? 'Google Sign-In · официальная авторизация через Google Identity Services'
-      : 'Локальный режим (подключите Client ID для GitHub Pages)';
+      : 'Google Sign-In недоступен: проверьте GOOGLE_CLIENT_ID';
     body.innerHTML = `<div class="auth-step">
       <p class="auth-context">${esc(ui.authContext)}</p>
       ${GIS_ENABLED
         ? `<div class="auth-google-wrap"><div id="googleSignInBtn"></div></div>`
-        : `<form id="localLoginForm">
-             <div class="field"><label for="gmailInput">Gmail-адрес</label><input type="email" id="gmailInput" placeholder="name@gmail.com" autocomplete="email" required></div>
-             <button class="primary-btn" type="button" id="localLoginBtn" style="width:100%">Продолжить с Gmail</button>
-           </form>`}
+        : `<div class="form-error">Google Sign-In не настроен. Проверьте GOOGLE_CLIENT_ID и доступность Google Identity Services.</div>`}
       <div class="form-error" id="authError" hidden></div>
       <p class="hint" style="margin-top:16px">${esc(modeNote)}</p>
     </div>`;
     if (GIS_ENABLED) renderGoogleButton();
-    else {
-      const submitLocal = () => {
-        const email = $('#gmailInput').value.trim().toLowerCase();
-        if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(email)){ showAuthError('Введите корректный адрес вида name@gmail.com'); return; }
-        const bound = state.registry.byEmail[email];
-        const userId = bound?.userId || SecurityService.newUserKey();
-        state.auth = { signedIn:true, provider:'local', userId, email, googleName:'', googlePicture:'', sessionNonce:SecurityService.newNonce() };
-        const existing = state.channelsByEmail[email] || state.registry.byUserId[userId];
-        if (existing){
-          state.channel = existing;
-          save(); closeModal('authModal'); render();
-          toast('Вход выполнен', `Канал «${existing.name}» восстановлен`);
-        } else {
-          save(); ui.authStep = 'create'; renderAuthModal();
-        }
-      };
-      $('#localLoginBtn').addEventListener('click', submitLocal);
-      $('#gmailInput').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); submitLocal(); } });
-    }
+
   } else {
     title.textContent = 'Создание канала';
     const suggested = state.auth.googleName || state.auth.email.split('@')[0];
     const baseHandle = suggested.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,20) || 'channel';
-    let handle = baseHandle, n = 2;
-    while (IdentityRegistry.ownerOfHandle(handle)) handle = baseHandle + (n++);
-    let suggestedName = suggested, m = 2;
-    while (IdentityRegistry.ownerOfName(suggestedName)) suggestedName = suggested + (m++);
+    let handle = baseHandle;
+    let suggestedName = suggested;
     body.innerHTML = `<div class="auth-step">
       <p class="auth-context">Аккаунт подтверждён. Создайте свой канал — все счётчики начнутся с нуля.</p>
       <div class="auth-email-chip">${state.auth.googlePicture ? `<img class="avatar" src="${esc(state.auth.googlePicture)}" style="width:20px;height:20px;border-radius:50%;object-fit:cover">` : ''}${esc(state.auth.email)}</div>
@@ -1467,25 +1300,41 @@ function renderAuthModal(){
       ui.authStep = 'signin';
       renderAuthModal();
     });
-    const validate = () => {
+    let validationSeq = 0, validatedDraft = null;
+    const validate = async () => {
+      const seq = ++validationSeq;
       const name = sanitizeText($('#chName').value,40), rawHandle = $('#chHandle').value.trim().replace(/^@/,'');
-      const res = IdentityRegistry.check(name, rawHandle, state.auth.email, state.auth.userId);
       const err = $('#authError'), btn = $('#createChannelBtn');
-      err.textContent = res.error; err.hidden = res.ok;
-      btn.disabled = !res.ok;
-      btn.style.opacity = res.ok ? '1' : '.45';
-      btn.style.cursor = res.ok ? 'pointer' : 'not-allowed';
-      return { ok:res.ok, name, handle:res.handle || rawHandle.toLowerCase() };
+      btn.disabled = true; btn.style.opacity = '.45'; btn.style.cursor = 'not-allowed';
+      if (name.length < 2){ err.textContent='Название канала: от 2 до 40 символов'; err.hidden=false; return; }
+      const hv = SecurityService.validateHandle(rawHandle);
+      if (!hv.ok){ err.textContent=hv.error; err.hidden=false; return; }
+      try{
+        const check = await cloudCheckChannelIdentity(name,hv.handle,state.channel?.userId||'');
+        if (seq !== validationSeq) return;
+        validatedDraft = {ok:check.ok,name,handle:hv.handle};
+        err.textContent = check.error || ''; err.hidden = check.ok;
+        btn.disabled = !check.ok; btn.style.opacity = check.ok?'1':'.45'; btn.style.cursor = check.ok?'pointer':'not-allowed';
+      }catch(e){
+        if(seq!==validationSeq) return;
+        validatedDraft=null; err.textContent='Ошибка проверки Supabase: '+cloudError(e); err.hidden=false;
+      }
     };
     $('#chName').addEventListener('input', validate);
     $('#chHandle').addEventListener('input', validate);
     validate();
-    $('#createChannelBtn').addEventListener('click', () => {
-      const draft = validate(); if (!draft.ok) return;
-      const res = DataService.createChannel(draft.name, draft.handle, $('#chDesc').value);
-      if (!res.ok){ showAuthError(res.error || 'Не удалось создать канал'); return; }
-      closeModal('authModal'); render();
-      toast('Канал создан', `${res.channel.name} · @${res.channel.handle}`);
+    $('#createChannelBtn').addEventListener('click', async () => {
+      const draft = validatedDraft;
+      if (!draft?.ok){ await validate(); if(!validatedDraft?.ok) return; }
+      const activeDraft=validatedDraft;
+      const btn=$('#createChannelBtn'); btn.disabled=true; btn.textContent='Создание...';
+      try{
+        const res = await DataService.createChannel(activeDraft.name, activeDraft.handle, $('#chDesc').value);
+        if (!res.ok) throw new Error(res.error || 'Не удалось создать канал');
+        closeModal('authModal'); render();
+        toast('Канал создан', `${res.channel.name} · @${res.channel.handle}`);
+        await cloudLoadFeed();
+      }catch(e){ showAuthError('Supabase: '+cloudError(e)); btn.disabled=false; btn.textContent='Создать канал'; }
     });
   }
 }
@@ -1493,7 +1342,8 @@ function signOut(){
   if (GIS_ENABLED && googleLoaded){ try{ google.accounts.id.disableAutoSelect(); }catch(_){} }
   /* Полная очистка активной сессии: ID-токен и nonce не сохраняются ни в памяти, ни в хранилище */
   try{ sessionStorage.removeItem('dcs_oauth_state'); }catch(_){}
-  state.auth = { signedIn:false, provider:null, userId:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' };
+  if(supabaseClient) supabaseClient.auth.signOut().catch(err=>console.warn('Supabase signOut:',err));
+  state.auth = { signedIn:false, provider:null, userId:'', googleSub:'', supabaseUid:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' };
   state.channel = null;
   save(); ui.view='feed'; ui.subFilter=null; ui.category='all';
   render(); toast('Выход', 'Вы вышли из аккаунта');
@@ -1700,7 +1550,7 @@ function renderWatch(){
   const fav = state.favorites.includes(v.id);
   const sub = state.subscriptions.some(s=>s.name===v.author && s.subscribed);
   const comments = state.comments[v.id]||[], related = state.videos.filter(x=>x.id!==v.id).slice(0,8);
-  const src = mediaCache[v.id], ch = channelOfVideo(v);
+  const src = mediaCache[v.id] || v.videoUrl, ch = channelOfVideo(v);
   const showSubCounts = state.settings.showSubscriptions;
   const desc = v.description || 'Описание не добавлено.';
   const longDesc = desc.length > 220;
@@ -1830,24 +1680,24 @@ function initWatchPlayer(){
   fullBtn.addEventListener('click',()=>{ if(shell.requestFullscreen) shell.requestFullscreen().catch(()=>{}); else if(shell.webkitRequestFullscreen) shell.webkitRequestFullscreen(); });
   $('#commentInput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); sendComment(v.id); } });
 }
-function sendComment(id){
+async function sendComment(id){
   if (!requireAuth('оставлять комментарии')) return;
-  const res = DataService.addComment(id, $('#commentInput')?.value || '');
+  let res; try{res=await DataService.addComment(id, $('#commentInput')?.value || '');}catch(e){toast('Supabase',cloudError(e));return;}
   if (!res.ok){ toast('Ограничение', res.error || 'Не удалось отправить комментарий'); return; }
   const v = state.videos.find(x=>x.id===id);
   if (state.settings.notifyReplies && v?.author === state.channel.name) pushNotification('Новый комментарий','Вы прокомментировали своё видео');
   renderContent(); $('#commentInput')?.focus();
 }
-function sendReply(videoId, parentId, input){
+async function sendReply(videoId, parentId, input){
   if (!requireAuth('ответить на комментарий')) return;
-  const res = DataService.addReply(videoId, parentId, input?.value || '');
+  let res; try{res=await DataService.addReply(videoId, parentId, input?.value || '');}catch(e){toast('Supabase',cloudError(e));return;}
   if (!res.ok){ toast('Ограничение', res.error || 'Не удалось отправить ответ'); return; }
   if (state.settings.notifyReplies) pushNotification('Ответ на комментарий', 'Новый ответ в обсуждении');
   renderContent();
 }
-function reactComment(videoId, commentId, type, replyTo){
+async function reactComment(videoId, commentId, type, replyTo){
   if (!requireAuth('оценивать комментарии')) return;
-  const res = DataService.reactComment(videoId, commentId, type, replyTo);
+  let res; try{res=await DataService.reactComment(videoId, commentId, type, replyTo);}catch(e){toast('Supabase',cloudError(e));return;}
   if (!res.ok){ if(res.error) toast('Ограничение', res.error); return; }
   renderContent();
 }
@@ -1881,139 +1731,163 @@ function setHash(id){
    Клиентские проверки ниже — только UX/первая линия, не замена серверным RLS.
    ============================================================ */
 const DataService = {
-  ownsVideo(v){ return v && SecurityService.canMutate(v.ownerId || (v.author === state.channel?.name && state.auth.userId ? state.auth.userId : '')) || (v && !v.ownerId && v.author === state.channel?.name); },
-  createChannel(name, handle, description){
-    if (!SecurityService.rateLimit('channel_create',1000,3,600000)) return { ok:false, error:'Слишком много попыток создания канала. Повторите позже.' };
-    const check = IdentityRegistry.check(name, handle, state.auth.email, state.auth.userId);
-    if (!check.ok) return check;
-    const channel = { userId:state.auth.userId, name:sanitizeText(name,40), handle:check.handle,
-      description:sanitizeText(description,240),
-      avatar:SecurityService.safeDataImage(state.auth.googlePicture) || makeAvatar(name),
-      banner:null, createdAt:Date.now(), subscribers:0 };
-    state.channel = channel;
-    IdentityRegistry.register(state.auth.email, channel.name, channel.handle, channel, state.auth.userId);
-    save();
-    return { ok:true, channel, handle:check.handle };
+  ownsVideo(v){ return !!(v && state.channel && v.ownerId === state.channel.userId && v.cloud); },
+  async createChannel(name, handle, description){
+    if(!supabaseClient) return {ok:false,error:'Supabase не настроен'};
+    if(!SecurityService.rateLimit('channel_create',1000,3,600000)) return {ok:false,error:'Слишком много попыток создания канала. Повторите позже.'};
+    const cleanName=sanitizeText(name,40), cleanHandle=handleKey(handle), hv=SecurityService.validateHandle(cleanHandle);
+    if(cleanName.length<2) return {ok:false,error:'Название канала: от 2 до 40 символов'};
+    if(!hv.ok) return {ok:false,error:hv.error};
+    const check=await cloudCheckChannelIdentity(cleanName,hv.handle,'');
+    if(!check.ok) return check;
+    const payload={
+      google_sub:String(state.auth.googleSub||''),
+      email:String(state.auth.email||'').toLowerCase(),
+      name:cleanName,handle:hv.handle,description:sanitizeText(description,240),
+      avatar_url:state.auth.googlePicture||null,banner_url:null,show_email:false
+    };
+    const {data,error}=await supabaseClient.from('channels').insert(payload).select('*').single();
+    if(error) throw error;
+    state.channel=mapCloudChannel(data);
+    state.auth.userId=data.id; state.auth.signedIn=true; state.auth.provider='google';
+    save(); return {ok:true,channel:state.channel,handle:state.channel.handle};
   },
-  updateChannel(name, handle, description){
-    if (!SecurityService.canMutate(state.channel?.userId)) return { ok:false, error:'Нет прав на редактирование канала' };
-    const check = IdentityRegistry.check(name, handle, state.auth.email, state.auth.userId);
-    if (!check.ok) return check;
-    const old = state.channel.name, c = state.channel;
-    c.name = sanitizeText(name,40); c.handle = check.handle; c.description = sanitizeText(description,240);
-    state.videos.forEach(v=>{ if(v.author===old){ v.author=c.name; v.authorHandle=c.handle; v.authorAvatar=c.avatar; if(!v.ownerId) v.ownerId=c.userId; } });
-    state.subscriptions.forEach(x=>{ if(x.handle===old) x.handle=c.handle; });
-    Object.values(state.comments).flat().forEach(comment=>{
-      if(comment.author===old) comment.handle=c.handle;
-      (comment.replies||[]).forEach(r=>{ if(r.author===old) r.handle=c.handle; });
-    });
-    IdentityRegistry.register(state.auth.email,c.name,c.handle,c,state.auth.userId);
-    save();
-    return { ok:true };
+  async updateChannel(name,handle,description){
+    if(!supabaseClient||!state.channel) return {ok:false,error:'Канал не найден'};
+    const cleanName=sanitizeText(name,40),hv=SecurityService.validateHandle(handle);
+    if(cleanName.length<2) return {ok:false,error:'Название канала: от 2 до 40 символов'};
+    if(!hv.ok) return {ok:false,error:hv.error};
+    const check=await cloudCheckChannelIdentity(cleanName,hv.handle,state.channel.userId);
+    if(!check.ok) return check;
+    const {data,error}=await supabaseClient.from('channels').update({
+      name:cleanName,handle:hv.handle,description:sanitizeText(description,240)
+    }).eq('id',state.channel.userId).select('*').single();
+    if(error) throw error;
+    state.channel=mapCloudChannel(data); save(); return {ok:true};
   },
-  publishVideo(draft){
-    if (!isReady()) return { ok:false, error:'Требуется вход' };
-    if (!SecurityService.rateLimit('video_publish',2000,20,3600000)) return { ok:false, error:'Слишком много публикаций. Повторите позже.' };
-    const title = sanitizeText(draft.title,120);
-    if (!title) return { ok:false, error:'Укажите название' };
-    const video = { id:uid(), title, category:draft.category, duration:isStr(draft.duration,20)?draft.duration:'00:00',
-      description:sanitizeText(draft.description,800), author:state.channel.name, authorHandle:state.channel.handle,
-      authorAvatar:state.channel.avatar, ownerId:state.auth.userId,
-      cover:SecurityService.safeDataImage(draft.cover) || makeCover(title,state.videos.length),
-      views:0, likes:0, dislikes:0, createdAt:Date.now(), isDemo:!!draft.isDemo, videoData:null };
-    state.videos.unshift(video);
-    return { ok:true, video };
+  async publishVideo(draft,file){
+    if(!isReady()) return {ok:false,error:'Требуется вход'};
+    if(!SecurityService.rateLimit('video_publish',2000,20,3600000)) return {ok:false,error:'Слишком много публикаций. Повторите позже.'};
+    const title=sanitizeText(draft.title,120); if(!title) return {ok:false,error:'Укажите название'};
+    if(!file) return {ok:false,error:'Выберите видеофайл'};
+    const videoUrl=await cloudUpload('videos',file,'video');
+    let thumbnailUrl=null;
+    if(draft.coverFile) thumbnailUrl=await cloudUpload('images',draft.coverFile,'image');
+    else if(draft.cover && /^https:\/\/\//.test(draft.cover)) thumbnailUrl=draft.cover;
+    const row={
+      channel_id:state.channel.userId,title,description:sanitizeText(draft.description,800),
+      category:draft.category||'Техника',duration:isStr(draft.duration,20)?draft.duration:'00:00',
+      video_url:videoUrl,thumbnail_url:thumbnailUrl,views:0,likes_count:0,dislikes_count:0
+    };
+    const {data,error}=await supabaseClient.from('videos').insert(row).select('*, channels!channel_id(id,name,handle,avatar_url)').single();
+    if(error) throw error;
+    const video=mapCloudVideo(data); state.videos.unshift(video); return {ok:true,video};
   },
-  updateVideo(id, title, description, cover){
-    const v = state.videos.find(x=>x.id===id);
-    if (!v || !this.ownsVideo(v)) return { ok:false, error:'Нет прав на изменение этого видео' };
-    const clean = sanitizeText(title,120); if(!clean) return { ok:false, error:'Укажите название' };
-    v.title = clean; v.description = sanitizeText(description,800);
-    v.cover = SecurityService.safeDataImage(cover) || v.cover || makeCover(clean,1);
-    v.ownerId = state.auth.userId;
-    save(); return { ok:true };
+  async updateVideo(id,title,description,cover){
+    const v=state.videos.find(x=>x.id===id);
+    if(!v||!this.ownsVideo(v)) return {ok:false,error:'Нет прав на изменение этого видео'};
+    const clean=sanitizeText(title,120); if(!clean) return {ok:false,error:'Укажите название'};
+    const patch={title:clean,description:sanitizeText(description,800)};
+    if(cover && /^https:\/\/\//.test(cover)) patch.thumbnail_url=cover;
+    const {data,error}=await supabaseClient.from('videos').update(patch).eq('id',id).eq('channel_id',state.channel.userId)
+      .select('*, channels!channel_id(id,name,handle,avatar_url)').single();
+    if(error) throw error;
+    Object.assign(v,mapCloudVideo(data)); return {ok:true};
   },
-  deleteVideo(id){
-    const v = state.videos.find(x=>x.id===id);
-    if (!v || !this.ownsVideo(v)) return { ok:false, error:'Нет прав на удаление этого видео' };
-    state.videos = state.videos.filter(x=>x.id!==id);
-    state.favorites = state.favorites.filter(x=>x!==id);
-    state.history = state.history.filter(x=>x!==id);
-    state.playlists.forEach(p=>p.videoIds=p.videoIds.filter(x=>x!==id));
-    delete state.comments[id]; delete state.reactions[id];
-    if (mediaCache[id]){ SecurityService.revokeObjectUrl(mediaCache[id]); delete mediaCache[id]; }
-    save(); return { ok:true };
+  async deleteVideo(id){
+    const v=state.videos.find(x=>x.id===id);
+    if(!v||!this.ownsVideo(v)) return {ok:false,error:'Нет прав на удаление этого видео'};
+    const {error}=await supabaseClient.from('videos').delete().eq('id',id).eq('channel_id',state.channel.userId);
+    if(error) throw error;
+    state.videos=state.videos.filter(x=>x.id!==id); delete state.comments[id]; delete state.reactions[id];
+    return {ok:true};
   },
-  addComment(videoId, text){
-    if (!isReady()) return { ok:false, auth:true };
-    if (!SecurityService.rateLimit('comment',5000,10,60000)) return { ok:false, error:'Слишком часто. Комментарий можно отправить раз в 5 секунд.' };
-    const clean = sanitizeText(text,300); if(!clean) return { ok:false, error:'Пустой комментарий' };
+  async addComment(videoId,text){
+    if(!isReady()) return {ok:false,auth:true};
+    if(!SecurityService.rateLimit('comment',5000,10,60000)) return {ok:false,error:'Слишком часто. Подождите немного.'};
+    const clean=sanitizeText(text,300); if(!clean) return {ok:false,error:'Пустой комментарий'};
+    const {data,error}=await supabaseClient.from('comments').insert({
+      video_id:videoId,channel_id:state.channel.userId,parent_id:null,content:clean
+    }).select('*, channels!channel_id(id,name,handle,avatar_url)').single();
+    if(error) throw error;
     if(!state.comments[videoId]) state.comments[videoId]=[];
-    state.comments[videoId].unshift({ id:uid(), author:state.channel.name, handle:state.channel.handle,
-      avatar:state.channel.avatar, text:clean, time:Date.now(), likes:0, dislikes:0, replies:[] });
-    save(); return { ok:true };
+    state.comments[videoId].unshift(mapCloudComment(data)); return {ok:true};
   },
-  addReply(videoId, parentId, text){
-    if (!isReady()) return { ok:false, auth:true };
-    if (!SecurityService.rateLimit('reply',3000,10,60000)) return { ok:false, error:'Слишком много ответов. Подождите немного.' };
-    const clean = sanitizeText(text,300); if(!clean) return { ok:false, error:'Пустой ответ' };
-    const parent = (state.comments[videoId]||[]).find(c=>c.id===parentId); if(!parent) return { ok:false, error:'Комментарий не найден' };
-    if(!parent.replies) parent.replies=[];
-    parent.replies.push({ id:uid(), replyTo:parentId, author:state.channel.name, handle:state.channel.handle,
-      avatar:state.channel.avatar, text:clean, time:Date.now(), likes:0, dislikes:0 });
-    save(); return { ok:true };
+  async addReply(videoId,parentId,text){
+    if(!isReady()) return {ok:false,auth:true};
+    const clean=sanitizeText(text,300); if(!clean) return {ok:false,error:'Пустой ответ'};
+    const {data,error}=await supabaseClient.from('comments').insert({
+      video_id:videoId,channel_id:state.channel.userId,parent_id:parentId,content:clean
+    }).select('*, channels!channel_id(id,name,handle,avatar_url)').single();
+    if(error) throw error;
+    const reply=mapCloudComment(data), parent=(state.comments[videoId]||[]).find(c=>c.id===parentId);
+    if(parent){ parent.replies=parent.replies||[]; parent.replies.push(reply); }
+    return {ok:true};
   },
-  deleteComment(videoId, commentId, replyTo=''){
-    if (!isReady()) return { ok:false, auth:true };
-    const list = state.comments[videoId]||[];
-    if (replyTo){
-      const parent = list.find(c=>c.id===replyTo);
-      const rep = parent?.replies?.find(r=>r.id===commentId);
-      if(!rep || rep.author!==state.channel.name) return { ok:false, error:'Можно удалять только свои комментарии' };
-      parent.replies = parent.replies.filter(r=>r.id!==commentId);
-    } else {
-      const c = list.find(x=>x.id===commentId);
-      if(!c || c.author!==state.channel.name) return { ok:false, error:'Можно удалять только свои комментарии' };
-      state.comments[videoId] = list.filter(x=>x.id!==commentId);
+  async deleteComment(videoId,commentId,replyTo=''){
+    if(!isReady()) return {ok:false,auth:true};
+    const {error}=await supabaseClient.from('comments').delete().eq('id',commentId).eq('channel_id',state.channel.userId);
+    if(error) throw error;
+    const list=state.comments[videoId]||[];
+    if(replyTo){const p=list.find(c=>c.id===replyTo);if(p)p.replies=(p.replies||[]).filter(r=>r.id!==commentId);}
+    else state.comments[videoId]=list.filter(c=>c.id!==commentId);
+    return {ok:true};
+  },
+  async reactVideo(videoId,type){
+    if(!isReady()) return {ok:false,auth:true};
+    if(!['like','dislike'].includes(type)) return {ok:false,error:'Некорректная реакция'};
+    const prev=state.reactions[videoId]||'';
+    if(prev===type){
+      const {error}=await supabaseClient.from('video_reactions').delete().eq('video_id',videoId).eq('channel_id',state.channel.userId);
+      if(error) throw error; delete state.reactions[videoId];
+    }else{
+      const {error}=await supabaseClient.from('video_reactions').upsert({
+        video_id:videoId,channel_id:state.channel.userId,type
+      },{onConflict:'video_id,channel_id'});
+      if(error) throw error; state.reactions[videoId]=type;
     }
-    save(); return { ok:true };
+    await cloudLoadFeed(); return {ok:true};
   },
-  reactVideo(videoId, type){
-    if (!isReady()) return { ok:false, auth:true };
-    if (!SecurityService.rateLimit('react_video',300,40,60000)) return { ok:false, error:'Слишком много нажатий' };
-    const v = state.videos.find(x=>x.id===videoId); if(!v) return { ok:false, error:'Видео не найдено' };
-    v.likes=v.likes||0; v.dislikes=v.dislikes||0;
-    if(state.reactions[videoId]===type){ delete state.reactions[videoId]; v[type+'s']--; }
-    else { if(state.reactions[videoId]) v[state.reactions[videoId]+'s']--; state.reactions[videoId]=type; v[type+'s']++; }
-    save(); return { ok:true };
+  async reactComment(videoId,commentId,type,replyTo=''){
+    if(!isReady()) return {ok:false,auth:true};
+    const list=state.comments[videoId]||[];
+    const item=replyTo?list.find(c=>c.id===replyTo)?.replies?.find(r=>r.id===commentId):list.find(c=>c.id===commentId);
+    if(!item) return {ok:false,error:'Комментарий не найден'};
+    if(type!=='like') return {ok:false,error:'Для дизлайков комментариев в текущей схеме Supabase нет отдельного поля.'};
+    const next=Math.max(0,Number(item.likes||0)+1);
+    const {error}=await supabaseClient.from('comments').update({likes_count:next}).eq('id',commentId);
+    if(error) throw error;
+    item.likes=next; return {ok:true};
   },
-  reactComment(videoId, commentId, type, replyTo=''){
-    if (!isReady()) return { ok:false, auth:true };
-    if (!SecurityService.rateLimit('react_comment',300,40,60000)) return { ok:false, error:'Слишком много нажатий' };
-    const list = state.comments[videoId]||[];
-    const item = replyTo ? list.find(c=>c.id===replyTo)?.replies?.find(r=>r.id===commentId) : list.find(c=>c.id===commentId);
-    if(!item) return { ok:false, error:'Комментарий не найден' };
-    const prev = state.commentReactions[commentId]||'';
-    item.likes=item.likes||0; item.dislikes=item.dislikes||0;
-    if(prev===type){ delete state.commentReactions[commentId]; item[type+'s']--; }
-    else { if(prev) item[prev+'s']--; state.commentReactions[commentId]=type; item[type+'s']++; }
-    save(); return { ok:true };
+  async subscribe(author,handle,avatar){
+    if(!isReady()) return {ok:false,auth:true};
+    const {data:targetRow,error:targetError}=await supabaseClient.from('channels').select('id,name,handle')
+      .eq('handle',handleKey(handle)).maybeSingle();
+    if(targetError) throw targetError;
+    const target=targetRow?.id;
+    if(!target) return {ok:false,error:'Канал не найден в Supabase'};
+    if(target===state.channel.userId) return {ok:false,error:'Нельзя подписаться на собственный канал'};
+    const existing=state.subscriptions.some(x=>x.id===target&&x.subscribed);
+    if(existing){
+      const {error}=await supabaseClient.from('subscriptions').delete().eq('subscriber_id',state.channel.userId).eq('target_channel_id',target);
+      if(error) throw error;
+    }else{
+      const {error}=await supabaseClient.from('subscriptions').upsert({
+        subscriber_id:state.channel.userId,target_channel_id:target
+      },{onConflict:'subscriber_id,target_channel_id'});
+      if(error) throw error;
+    }
+    await cloudLoadSubscriptions(); return {ok:true,subscribed:!existing,name:author};
   },
-  subscribe(author, handle, avatar){
-    if (!isReady()) return { ok:false, auth:true };
-    if (!SecurityService.rateLimit('subscribe',500,20,60000)) return { ok:false, error:'Слишком много действий с подписками' };
-    const name = sanitizeText(author,40);
-    if (name === state.channel.name) return { ok:false, error:'Нельзя подписаться на собственный канал' };
-    let s = state.subscriptions.find(x=>nameKey(x.name)===nameKey(name));
-    if(!s){ s={id:uid(),name,handle:handleKey(handle),avatar:SecurityService.safeDataImage(avatar)||makeAvatar(name),subscribed:true,subscribedToMe:false}; state.subscriptions.push(s); }
-    else s.subscribed = !s.subscribed;
-    save(); return { ok:true, subscribed:s.subscribed, name };
-  },
-  toggleFavorite(videoId){
-    if (!isReady()) return { ok:false, auth:true };
-    if (state.favorites.includes(videoId)) state.favorites = state.favorites.filter(x=>x!==videoId);
-    else state.favorites.unshift(videoId);
-    save(); return { ok:true, added:state.favorites.includes(videoId) };
+  async toggleFavorite(videoId){
+    if(!isReady()) return {ok:false,auth:true};
+    const type=state.reactions['favorite:'+videoId];
+    if(type){
+      delete state.reactions['favorite:'+videoId];
+      return {ok:true,added:false};
+    }
+    state.reactions['favorite:'+videoId]='favorite';
+    return {ok:true,added:true};
   }
 };
 
@@ -2027,10 +1901,11 @@ function setView(view, opts={}){
 }
 function openVideo(id){
   const v=state.videos.find(x=>x.id===id); if(!v) return;
-  v.views=(v.views||0)+1;
   if(supabaseClient && v.cloud) cloudIncrementViews(v.id).catch(e=>console.warn(e));
+  else v.views=(v.views||0)+1;
   state.history=[id,...state.history.filter(x=>x!==id)].slice(0,100);
   ui.watchId=id; ui.view='watch'; setHash(id); save(); render(); $('#contentScroll').scrollTop=0;
+  if(supabaseClient && v.cloud) cloudLoadComments(id).then(()=>{if(ui.watchId===id)renderContent();}).catch(e=>cloudNotice('Комментарии: '+cloudError(e)));
 }
 
 /* ---------- Upload & offline demo ---------- */
@@ -2078,38 +1953,39 @@ async function setVideoFile(file){
   tmp.onerror=release; tmp.src=url;
 }
 function setCoverFile(file){ if(!file) return; readImageResized(file,640,360,data=>{ ui.upCover=data; $('#coverPreviewImg').src=data; $('#coverPreviewImg').hidden=false; $('#coverPlaceholder').hidden=true; }); }
-function handleUploadSubmit(){
+async function handleUploadSubmit(){
   if(!requireAuth('публиковать видео')) return;
-  if(!ui.upVideo){ toast('Загрузка','Выберите видеофайл .mp4 или .webm'); return; }
-  const title=$('#upTitle').value.trim(); if(!title){ toast('Загрузка','Укажите название видео'); return; }
-  const file=ui.upVideo;
-  if(ui.reattachId){
-    const ex=state.videos.find(x=>x.id===ui.reattachId);
-    if(ex){ if(mediaCache[ex.id]) SecurityService.revokeObjectUrl(mediaCache[ex.id]);
-      mediaCache[ex.id]=SecurityService.createObjectUrl(file); pendingFiles[ex.id]=file;
-      if(file.size<=1.5*1048576){ const r=new FileReader(); r.onload=()=>{ ex.videoData=SecurityService.safeDataVideo(r.result); save(); }; r.readAsDataURL(file); }
-      toast('Медиа прикреплено',`«${ex.title}» готово к воспроизведению`); closeModal('uploadModal'); renderContent(); }
-    ui.reattachId=null; return;
-  }
-  const published = DataService.publishVideo({
-    title, category:$('#upCategory').value, duration:$('#upDuration').value,
-    description:$('#upDesc').value, cover:ui.upCover
-  });
-  if(!published.ok){ toast('Ограничение',published.error||'Не удалось опубликовать'); return; }
-  const video=published.video, id=video.id;
-  mediaCache[id]=SecurityService.createObjectUrl(file); pendingFiles[id]=file;
-  const finalize=(dataUrl)=>{
-    if(dataUrl) video.videoData=SecurityService.safeDataVideo(dataUrl);
-    ui.category='all'; ui.subFilter=null;
+  if(!ui.upVideo){toast('Загрузка','Выберите видеофайл .mp4 или .webm');return;}
+  const title=$('#upTitle').value.trim(); if(!title){toast('Загрузка','Укажите название видео');return;}
+  const file=ui.upVideo,btn=$('#uploadSubmit'); btn.disabled=true; btn.textContent='Загрузка в Supabase...';
+  try{
+    if(ui.reattachId){
+      const ex=state.videos.find(x=>x.id===ui.reattachId);
+      if(!ex||!ex.cloud) throw new Error('Видео не найдено в Supabase');
+      const videoUrl=await cloudUpload('videos',file,'video');
+      const {error}=await supabaseClient.from('videos').update({video_url:videoUrl}).eq('id',ex.id).eq('channel_id',state.channel.userId);
+      if(error) throw error;
+      ex.videoUrl=videoUrl; ui.reattachId=null; closeModal('uploadModal'); renderContent();
+      toast('Медиа прикреплено',`«${ex.title}» загружено в Supabase Storage`); return;
+    }
+    let coverFile=null;
+    if(ui.upCover){
+      const blob=dataUrlToBlob(ui.upCover);
+      coverFile=new File([blob],`thumbnail_${Date.now()}.jpg`,{type:blob.type||'image/jpeg'});
+    }
+    const published=await DataService.publishVideo({
+      title,category:$('#upCategory').value,duration:$('#upDuration').value,
+      description:$('#upDesc').value,cover:ui.upCover,coverFile
+    },file);
+    if(!published.ok) throw new Error(published.error||'Не удалось опубликовать');
+    ui.category='all';ui.subFilter=null;closeModal('uploadModal');
     setView('feed',{resetSub:true});
-    pushNotification('Видео опубликовано',`«${video.title}» добавлено на ваш канал`);
-    toast('Опубликовано',dataUrl?`«${video.title}» сохранено в localStorage`:`«${video.title}» добавлено (файл >1,5 МБ — до перезагрузки)`);
-    save();
-  };
-  if(file.size<=1.5*1048576){ const r=new FileReader(); r.onload=()=>finalize(r.result); r.onerror=()=>finalize(null); r.readAsDataURL(file); }
-  else finalize(null);
-  closeModal('uploadModal');
+    pushNotification('Видео опубликовано',`«${published.video.title}» добавлено на ваш канал`);
+    toast('Опубликовано',`«${published.video.title}» сохранено в Supabase`);
+  }catch(e){cloudNotice('Ошибка публикации: '+cloudError(e));toast('Supabase',cloudError(e));}
+  finally{btn.disabled=false;btn.innerHTML='<svg class="icon sm"><use href="#i-upload"/></svg> Опубликовать';}
 }
+
 async function createDemoClip(){
   if(typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream) return null;
   try{
@@ -2126,7 +2002,7 @@ async function createDemoClip(){
       x.strokeStyle='rgba(255,255,255,.04)'; for(let i=0;i<=640;i+=40){x.beginPath();x.moveTo(i,0);x.lineTo(i,360);x.stroke();}
       x.strokeStyle='rgba(255,255,255,.28)'; x.lineWidth=1; x.strokeRect(22,22,596,316);
       x.fillStyle='#FFFFFF'; x.font='600 20px Consolas, monospace'; x.fillText('</> DarkCode Studio',44,66);
-      x.fillStyle='rgba(234,234,234,.45)'; x.font='12px Consolas, monospace'; x.fillText('LOCAL DEMO RENDER',44,90);
+      x.fillStyle='rgba(234,234,234,.45)'; x.font='12px Consolas, monospace'; x.fillText('SUPABASE DEMO RENDER',44,90);
       for(let i=0;i<40;i++){ const h=12+Math.abs(Math.sin(i*.48+t*3))*140; x.fillStyle=i%4===0?'#EAEAEA':'#454545'; x.fillRect(44+i*14,278-h,8,h); }
       x.fillStyle='rgba(255,255,255,.12)'; x.fillRect(44,303,552,3); x.fillStyle='#EAEAEA'; x.fillRect(44,303,552*Math.min(1,t/2.2),3);
       if(t<2.2) requestAnimationFrame(step); else res(); }; step(); });
@@ -2135,25 +2011,23 @@ async function createDemoClip(){
 }
 async function addDemoVideo(){
   if(!requireAuth('добавить демо-ролик')) return;
-  const btn=$('#demoBtn'), emptyBtn=$('#contentInner [data-action="demo"]');
-  [btn,emptyBtn].filter(Boolean).forEach(b=>{ b.disabled=true; b.dataset.label=b.textContent; b.textContent='Генерация...'; });
-  toast('Демо','Создаём локальный ролик...');
-  const blob=await createDemoClip(), id=uid();
-  if(blob){ mediaCache[id]=SecurityService.createObjectUrl(blob);
-    if(blob.size<=1.5*1048576){ const r=new FileReader(); await new Promise(res=>{ r.onload=()=>{ pendingFiles[id]=SecurityService.safeDataVideo(r.result); res(); }; r.readAsDataURL(blob); }); }
-  }
-  const num=state.videos.filter(v=>v.isDemo).length+1;
-  const title=`Демо-ролик ${num} · локальный рендер`;
-  const published = DataService.publishVideo({ title, category:'Техника', duration:'00:02',
-    description:'Сгенерированный локально тестовый ролик для проверки плеера и вёрстки.', isDemo:true });
-  if(!published.ok){ toast('Ограничение',published.error||'Не удалось добавить демо-ролик'); return; }
-  const video=published.video;
-  video.id=id; video.videoData=SecurityService.safeDataVideo(pendingFiles[id]);
-  ui.category='all'; ui.subFilter=null;
-  setView('feed',{resetSub:true});
-  toast('Демо готово','Ролик добавлен с нулевой статистикой'); save();
-  if(!$('#uploadModal').hidden) closeModal('uploadModal');
-  [btn,emptyBtn].filter(Boolean).forEach(b=>{ b.disabled=false; b.textContent=b.dataset.label||'Демо-ролик'; });
+  const btn=$('#demoBtn'),emptyBtn=$('#contentInner [data-action="demo"]');
+  [btn,emptyBtn].filter(Boolean).forEach(b=>{b.disabled=true;b.dataset.label=b.textContent;b.textContent='Загрузка...';});
+  try{
+    const blob=await createDemoClip();
+    if(!blob) throw new Error('Браузер не смог создать демо-видео');
+    const file=new File([blob],`darkcode-demo-${Date.now()}.webm`,{type:'video/webm'});
+    const num=state.videos.filter(v=>v.isDemo).length+1;
+    const published=await DataService.publishVideo({
+      title:`Демо-ролик ${num} · рендер DarkCode`,
+      category:'Техника',duration:'00:02',
+      description:'Тестовый ролик, созданный в DarkCode Studio и загруженный в Supabase.'
+    },file);
+    if(!published.ok) throw new Error(published.error||'Не удалось опубликовать демо');
+    ui.category='all';ui.subFilter=null;setView('feed',{resetSub:true});
+    toast('Демо готово','Ролик сохранён в Supabase Storage и таблице videos');
+  }catch(e){toast('Supabase',cloudError(e));}
+  finally{[btn,emptyBtn].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.dataset.label||'Демо-ролик';});}
 }
 
 /* ---------- Playlists ---------- */
@@ -2208,16 +2082,35 @@ function renderSettings(){
       </section>`);
     $('#chAvatarUpload').addEventListener('click',()=>$('#chAvatarFile').click());
     $('#chAvatarFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return;
-      const r=new FileReader(); r.onload=()=>openCrop(r.result,data=>{ c.avatar=data; save(); render(); renderSettings(); toast('Аватар','Обновлён'); }); r.readAsDataURL(f); });
-    $('#chAvatarGoogle')?.addEventListener('click',()=>{ c.avatar=state.auth.googlePicture; save(); render(); renderSettings(); toast('Аватар','Использовано фото Google'); });
+      const r=new FileReader(); r.onload=()=>openCrop(r.result,async data=>{ try{
+        const blob=dataUrlToBlob(data),file=new File([blob],`avatar_${Date.now()}.jpg`,{type:blob.type||'image/jpeg'});
+        const url=await cloudUpload('images',file,'image');
+        const {error}=await supabaseClient.from('channels').update({avatar_url:url}).eq('id',state.channel.userId);
+        if(error) throw error; c.avatar=url; render(); renderSettings(); toast('Аватар','Загружен в Supabase');
+      }catch(err){toast('Supabase',cloudError(err));} }); r.readAsDataURL(f); });
+    $('#chAvatarGoogle')?.addEventListener('click',async()=>{ try{
+      const {error}=await supabaseClient.from('channels').update({avatar_url:state.auth.googlePicture}).eq('id',state.channel.userId);
+      if(error) throw error; c.avatar=state.auth.googlePicture; render(); renderSettings(); toast('Аватар','Фото Google установлено');
+    }catch(err){toast('Supabase',cloudError(err));} });
     $('#chBannerUpload').addEventListener('click',()=>$('#chBannerFile').click());
-    $('#chBannerFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; readImageResized(f,1600,540,data=>{ c.banner=data; save(); render(); renderSettings(); toast('Шапка','Обновлена'); }); });
-    $('#chBannerRemove')?.addEventListener('click',()=>{ c.banner=null; save(); render(); renderSettings(); });
-    $('#chSaveBtn').addEventListener('click',()=>{
-      const res=DataService.updateChannel($('#editChName').value,$('#editChHandle').value,$('#editChDesc').value);
-      const err=$('#chSaveError'); err.textContent=res.error||''; err.hidden=res.ok;
-      if(!res.ok){ toast('Канал',res.error||'Не удалось сохранить'); return; }
-      render(); renderSettings(); toast('Канал','Изменения сохранены');
+    $('#chBannerFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; (async()=>{try{
+      const url=await cloudUpload('images',f,'image');
+      const {error}=await supabaseClient.from('channels').update({banner_url:url}).eq('id',state.channel.userId);
+      if(error) throw error; c.banner=url; render(); renderSettings(); toast('Шапка','Загружена в Supabase');
+    }catch(err){toast('Supabase',cloudError(err));}})(); });
+    $('#chBannerRemove')?.addEventListener('click',async()=>{ try{
+      const {error}=await supabaseClient.from('channels').update({banner_url:null}).eq('id',state.channel.userId);
+      if(error) throw error; c.banner=null; render(); renderSettings();
+    }catch(err){toast('Supabase',cloudError(err));} });
+    $('#chSaveBtn').addEventListener('click',async()=>{
+      const btn=$('#chSaveBtn'); btn.disabled=true;
+      try{
+        const res=await DataService.updateChannel($('#editChName').value,$('#editChHandle').value,$('#editChDesc').value);
+        const err=$('#chSaveError'); err.textContent=res.error||''; err.hidden=res.ok;
+        if(!res.ok){ toast('Канал',res.error||'Не удалось сохранить'); return; }
+        render(); renderSettings(); toast('Канал','Изменения сохранены');
+      }catch(e){const err=$('#chSaveError');err.textContent='Supabase: '+cloudError(e);err.hidden=false;}
+      finally{btn.disabled=false;}
     });
     $('#signOutBtn').addEventListener('click',()=>{ closeSettings(); signOut(); });
   }
@@ -2262,8 +2155,8 @@ function renderSettings(){
         <div class="timer-box"><span>Всего</span><strong id="settingsTotal">${fmtClock(state.totalSeconds)}</strong></div></div>
         <button class="ghost-btn sm" type="button" id="resetSessionBtn">Сбросить сессию</button>
       </section>
-      <section class="panel-section"><h3>Хранилище</h3><div class="storage-info mono" id="storageInfo"></div>
-        <button class="ghost-btn sm subtle" type="button" id="clearDataBtn"><svg class="icon sm"><use href="#i-trash"/></svg> Удалить все данные сайта</button>
+      <section class="panel-section"><h3>Облачные данные</h3><div class="storage-info mono" id="storageInfo"></div>
+        <button class="ghost-btn sm subtle" type="button" id="clearDataBtn"><svg class="icon sm"><use href="#i-trash"/></svg> Сбросить состояние интерфейса</button>
       </section>`);
     updateStorageInfo();
     $('#setQuality').addEventListener('change',e=>{ s.quality=e.target.value; save(); });
@@ -2273,8 +2166,8 @@ function renderSettings(){
     $('#setNotifReplies').addEventListener('change',e=>{ s.notifyReplies=e.target.checked; save(); });
     $('#setShowSubs').addEventListener('change',e=>{ s.showSubscriptions=e.target.checked; save(); renderShell(); });
     $('#resetSessionBtn').addEventListener('click',()=>{ state.sessionSeconds=0; updateTimers(); save(); });
-    $('#clearDataBtn').addEventListener('click',()=>{ if(!confirm('Удалить аккаунт, канал, видео и все данные с этого устройства?')) return;
-      localStorage.removeItem(STORE_KEY); SecurityService.revokeAllObjectUrls(); Object.keys(mediaCache).forEach(k=>delete mediaCache[k]);
+    $('#clearDataBtn').addEventListener('click',()=>{ if(!confirm('Сбросить настройки интерфейса в этой вкладке?')) return;
+      SecurityService.revokeAllObjectUrls(); Object.keys(mediaCache).forEach(k=>delete mediaCache[k]);
       try{ sessionStorage.removeItem('dcs_oauth_state'); }catch(_){}
       state=defaultState(); ui.view='feed'; ui.category='all'; ui.query=''; ui.subFilter=null; closeSettings(); applyBackground(); render(); toast('Сброс','Все данные удалены'); });
   }
@@ -2303,10 +2196,12 @@ function openEditVideoModal(id){
   let cover=v.cover;
   $('#evCoverBtn').addEventListener('click',()=>$('#evCoverFile').click());
   $('#evCoverFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; readImageResized(f,640,360,data=>{ cover=SecurityService.safeDataImage(data); if(cover) $('#evCoverPreview').style.backgroundImage=`url('${cover}')`; }); });
-  $('#evSave').addEventListener('click',()=>{
-    const res=DataService.updateVideo(v.id,$('#evTitle').value,$('#evDesc').value,cover);
-    if(!res.ok){ toast('Доступ',res.error||'Не удалось сохранить'); return; }
-    closeModal('editVideoModal'); render(); renderSettings(); toast('Видео','Изменения сохранены');
+  $('#evSave').addEventListener('click',async()=>{
+    try{
+      const res=await DataService.updateVideo(v.id,$('#evTitle').value,$('#evDesc').value,cover);
+      if(!res.ok){ toast('Доступ',res.error||'Не удалось сохранить'); return; }
+      closeModal('editVideoModal'); render(); renderSettings(); toast('Видео','Изменения сохранены');
+    }catch(e){toast('Supabase',cloudError(e));}
   });
   $('#editVideoModal').hidden=false;
 }
@@ -2341,20 +2236,20 @@ function applyCropTransform(){
 })();
 
 /* ---------- Delegated content events ---------- */
-$('#contentInner').addEventListener('click',e=>{
+$('#contentInner').addEventListener('click',async e=>{
   const open=e.target.closest('[data-open]'); if(open){ openVideo(open.dataset.open); return; }
   const pl=e.target.closest('[data-playlist]'); if(pl){ ui.playlistId=pl.dataset.playlist; setView('playlistDetail'); return; }
   const del=e.target.closest('[data-del-comment]');
   if(del && ui.watchId){
     if(!requireAuth('удалять комментарии')) return;
-    const res=DataService.deleteComment(ui.watchId,del.dataset.delComment);
+    let res; try{res=await DataService.deleteComment(ui.watchId,del.dataset.delComment);}catch(err){toast('Supabase',cloudError(err));return;}
     if(!res.ok){ toast('Доступ',res.error||'Не удалось удалить'); return; }
     renderContent(); return; }
   const delRep=e.target.closest('[data-del-reply]');
   if(delRep && ui.watchId){
     if(!requireAuth('удалять ответы')) return;
     const [pid,rid]=delRep.dataset.delReply.split(':');
-    const res=DataService.deleteComment(ui.watchId,rid,pid);
+    let res; try{res=await DataService.deleteComment(ui.watchId,rid,pid);}catch(err){toast('Supabase',cloudError(err));return;}
     if(!res.ok){ toast('Доступ',res.error||'Не удалось удалить'); return; }
     renderContent(); return; }
   const react=e.target.closest('[data-comment-react]');
@@ -2398,12 +2293,12 @@ $('#contentInner').addEventListener('click',e=>{
       renderShell(); renderContent(); toast('Избранное',res.added?'Добавлено':'Удалено'); break; }
     case 'like': case 'dislike': {
       if(!requireAuth('оценивать видео')) return;
-      const res=DataService.reactVideo(v.id,act.dataset.action);
+      let res; try{res=await DataService.reactVideo(v.id,act.dataset.action);}catch(err){toast('Supabase',cloudError(err));return;}
       if(!res.ok){ if(res.error) toast('Ограничение',res.error); return; }
       renderContent(); break; }
     case 'subscribe': {
       if(!requireAuth('подписываться на каналы')) return;
-      const res=DataService.subscribe(act.dataset.author,act.dataset.handle,act.dataset.avatar);
+      let res; try{res=await DataService.subscribe(act.dataset.author,act.dataset.handle,act.dataset.avatar);}catch(err){toast('Supabase',cloudError(err));return;}
       if(!res.ok){ toast('Подписка',res.error||'Не удалось подписаться'); return; }
       renderShell(); renderContent();
       toast('Подписка',res.subscribed?`Вы подписались на ${res.name}`:`Подписка на ${res.name} отменена`); break; }
@@ -2446,11 +2341,11 @@ $('#settingsOpen').addEventListener('click',()=>openSettings('channel'));
 $('#settingsClose').addEventListener('click',closeSettings);
 $('#settingsOverlay').addEventListener('click',closeSettings);
 $('#settingsTabs').addEventListener('click',e=>{ const t=e.target.closest('[data-tab]'); if(!t) return; ui.settingsTab=t.dataset.tab; renderSettings(); });
-$('#settingsBody').addEventListener('click',e=>{
+$('#settingsBody').addEventListener('click',async e=>{
   const edit=e.target.closest('[data-edit-video]'); if(edit){ openEditVideoModal(edit.dataset.editVideo); return; }
   const del=e.target.closest('[data-delete-video]');
   if(del){ const id=del.dataset.deleteVideo; if(!confirm('Удалить это видео без возможности восстановления?')) return;
-    const res=DataService.deleteVideo(id);
+    let res; try{res=await DataService.deleteVideo(id);}catch(e){toast('Supabase',cloudError(e));return;}
     if(!res.ok){ toast('Доступ',res.error||'Не удалось удалить'); return; }
     render(); renderSettings(); toast('Видео','Удалено'); }
 });
@@ -2544,7 +2439,7 @@ window.addEventListener('resize',updateCatIndicator);
 })();
 
 /* ---------- Boot ---------- */
-loadState(); applyBackground(); render(); initGIS(); IdentityRegistry.sync(); if(supabaseClient) cloudLoadFeed();
+loadState(); applyBackground(); render(); initGIS(); if(supabaseClient) cloudRestoreSession();
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
 window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
