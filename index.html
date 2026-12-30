@@ -1794,7 +1794,7 @@ const DataService = {
   },
   async publishVideo(draft,file){
     if(!isReady()) return {ok:false,error:'Требуется вход'};
-    if(!SecurityService.rateLimit('video_publish',2000,20,3600000)) return {ok:false,error:'Слишком много публикаций. Повторите позже.'};
+    // if(!SecurityService.rateLimit('video_publish',2000,20,3600000)) return {ok:false,error:'Слишком много публикаций. Повторите позже.'};
     const title=sanitizeText(draft.title,120); if(!title) return {ok:false,error:'Укажите название'};
     const link=normalizeVideoUrl(draft.videoUrl);
     if(!file && !link) return {ok:false,error:'Выберите видеофайл или вставьте ссылку'};
