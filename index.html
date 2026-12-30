@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-h8F+2L4xDxTpMokIjZDpvMwqrVHx+UfDIvYGBB1gt7c='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-h8F+2L4xDxTpMokIjZDpvMwqrVHx+UfDIvYGBB1gt7c='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -687,8 +687,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         <input type="file" id="videoFile" accept="video/mp4,video/webm,.mp4,.webm" hidden>
         <span class="dz-icon"><svg class="icon"><use href="#i-film"/></svg></span>
         <strong id="videoFileName">Выберите видеофайл</strong>
-        <span class="dz-hint">MP4 или WEBM · нажмите или перетащите файл</span>
+        <span class="dz-hint">MP4 или WEBM до 100 МБ · нажмите или перетащите файл</span>
       </div>
+      <div class="form-error" id="upVideoNotice" style="margin-bottom:8px" hidden>Файл больше 100 МБ. Загрузите ролик напрямую на <a href="https://catbox.moe" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">catbox.moe</a> (до 200 МБ) и вставьте полученную ссылку в поле «Прямая ссылка на видео».</div>
+      <div class="field" style="margin:14px 0 0"><label for="upUrl">Прямая ссылка на видео</label><input type="text" inputmode="url" id="upUrl" placeholder="https://files.catbox.moe/....mp4"></div>
       <div class="upload-grid">
         <div class="dropzone cover-drop spotlight" id="coverDrop">
           <input type="file" id="coverFile" accept="image/*" hidden>
@@ -742,6 +744,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 const GOOGLE_CLIENT_ID = "387478941950-va0m5mqeng6f1jr9b8qomh2s9hvmn893.apps.googleusercontent.com";
 const SUPABASE_URL = "https://iyykpzrfbbrhmpxaopqk.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_MT6HL3Og65Na0k2xG8StdQ_L6OP9f9u";
+const UPLOAD_WORKER_URL = "https://workers.dev";
+const MAX_WORKER_BYTES = 100*1048576;
 function dataUrlToBlob(dataUrl) {
   const [header, base64] = String(dataUrl).split(',');
   const mime = (header.match(/:(.*?);/) || [])[1] || 'image/png';
@@ -826,7 +830,7 @@ const SecurityService = {
   async validateFile(file, kind){
     if (!file) return { ok:false, error:'Файл не выбран' };
     const isImage = kind === 'image';
-    const maxBytes = kind === 'video' ? 50*1048576 : 5*1048576;
+    const maxBytes = kind === 'video' ? 100*1048576 : 5*1048576;
     if (file.size === 0 || file.size > maxBytes) return { ok:false, error:`Размер файла должен быть от 1 байта до ${maxBytes/1048576} МБ` };
     const name = String(file.name || '').toLowerCase();
     if (/\.(svg|svgz|html?|xhtml|js|mjs|xml|php)$/i.test(name)) return { ok:false, error:'SVG и исполняемые форматы запрещены' };
@@ -1178,9 +1182,23 @@ function cloudStoragePath(channelId,file){
   if(!allowed.includes(ext)) throw new Error('Недопустимое расширение файла');
   return `${channelId}/${Date.now()}_${uid().replace(/[^a-zA-Z0-9]/g,'')}.${ext}`;
 }
+function normalizeVideoUrl(raw){
+  try{ const u=new URL(String(raw||'').trim()); return u.protocol==='https:' ? u.href : ''; }catch(_){ return ''; }
+}
+async function uploadVideoViaWorker(videoFile){
+  if(videoFile.size>MAX_WORKER_BYTES) throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
+  const formData=new FormData();
+  formData.append('file',videoFile);
+  const res=await fetch(UPLOAD_WORKER_URL,{method:'POST',body:formData});
+  if(!res.ok) throw new Error('Сервер загрузки ответил ошибкой '+res.status);
+  let data; try{ data=await res.json(); }catch(_){ throw new Error('Сервер загрузки вернул не JSON'); }
+  const url=normalizeVideoUrl(data?.url);
+  if(!url) throw new Error('Сервер загрузки не вернул ссылку на видео');
+  return url;
+}
 async function cloudUpload(bucket,file,kind){
   const check=await SecurityService.validateFile(file,kind); if(!check.ok) throw new Error(check.error);
-  if(kind==='video' && file.size>50*1048576) throw new Error('Видео больше 50 МБ. Используйте прямую ссылку или уменьшите файл.');
+  if(kind==='video') return uploadVideoViaWorker(file);
   const path=cloudStoragePath(state.channel.userId,file);
   const {error}=await supabaseClient.storage.from(bucket).upload(path,file,{contentType:file.type,upsert:false});
   if(error) throw error;
@@ -1778,8 +1796,9 @@ const DataService = {
     if(!isReady()) return {ok:false,error:'Требуется вход'};
     if(!SecurityService.rateLimit('video_publish',2000,20,3600000)) return {ok:false,error:'Слишком много публикаций. Повторите позже.'};
     const title=sanitizeText(draft.title,120); if(!title) return {ok:false,error:'Укажите название'};
-    if(!file) return {ok:false,error:'Выберите видеофайл'};
-    const videoUrl=await cloudUpload('videos',file,'video');
+    const link=normalizeVideoUrl(draft.videoUrl);
+    if(!file && !link) return {ok:false,error:'Выберите видеофайл или вставьте ссылку'};
+    const videoUrl=link || await cloudUpload('videos',file,'video');
     let thumbnailUrl=null;
     if(draft.coverFile) thumbnailUrl=await cloudUpload('images',draft.coverFile,'image');
     else if(draft.cover && /^https:\/\/\//.test(draft.cover)) thumbnailUrl=draft.cover;
@@ -1928,7 +1947,7 @@ function closeModal(id){ $('#'+id).hidden=true; }
 function resetUploadForm(){
   ui.upVideo=null; ui.upCover=null; $('#uploadForm').reset();
   $('#videoFileName').textContent='Выберите видеофайл';
-  $('#videoFile').value=''; $('#coverFile').value='';
+  $('#videoFile').value=''; $('#coverFile').value=''; $('#upVideoNotice').hidden=true;
   $('#coverPreviewImg').hidden=true; $('#coverPlaceholder').hidden=false; $('#upDuration').value='00:00';
 }
 async function readImageResized(file,maxW,maxH,cb){
@@ -1944,6 +1963,14 @@ async function readImageResized(file,maxW,maxH,cb){
 }
 async function setVideoFile(file){
   if(!file) return;
+  $('#upVideoNotice').hidden=true;
+  if(file.size>MAX_WORKER_BYTES){
+    ui.upVideo=null; $('#videoFile').value='';
+    $('#videoFileName').textContent='Выберите видеофайл';
+    $('#upVideoNotice').hidden=false;
+    toast('Файл больше 100 МБ','Загрузите его на catbox.moe (до 200 МБ) и вставьте прямую ссылку');
+    return;
+  }
   const check = await SecurityService.validateFile(file,'video');
   if(!check.ok){ toast('Файл отклонён',check.error); return; }
   ui.upVideo=file;
@@ -1964,14 +1991,17 @@ async function setVideoFile(file){
 function setCoverFile(file){ if(!file) return; readImageResized(file,640,360,data=>{ ui.upCover=data; $('#coverPreviewImg').src=data; $('#coverPreviewImg').hidden=false; $('#coverPlaceholder').hidden=true; }); }
 async function handleUploadSubmit(){
   if(!requireAuth('публиковать видео')) return;
-  if(!ui.upVideo){toast('Загрузка','Выберите видеофайл .mp4 или .webm');return;}
+  if($('#uploadSubmit').disabled) return;
+  const rawLink=$('#upUrl').value.trim(), link=normalizeVideoUrl(rawLink);
+  if(rawLink && !link){toast('Загрузка','Ссылка должна начинаться с https://');return;}
+  if(!link && !ui.upVideo){toast('Загрузка','Выберите видеофайл или вставьте ссылку');return;}
   const title=$('#upTitle').value.trim(); if(!title){toast('Загрузка','Укажите название видео');return;}
-  const file=ui.upVideo,btn=$('#uploadSubmit'); btn.disabled=true; btn.textContent='Загрузка в Supabase...';
+  const file=link?null:ui.upVideo,btn=$('#uploadSubmit'); btn.disabled=true; btn.textContent='Загрузка...';
   try{
     if(ui.reattachId){
       const ex=state.videos.find(x=>x.id===ui.reattachId);
       if(!ex||!ex.cloud) throw new Error('Видео не найдено в Supabase');
-      const videoUrl=await cloudUpload('videos',file,'video');
+      const videoUrl=link || await cloudUpload('videos',file,'video');
       const {error}=await supabaseClient.from('videos').update({video_url:videoUrl}).eq('id',ex.id).eq('channel_id',state.channel.userId);
       if(error) throw error;
       ex.videoUrl=videoUrl; ui.reattachId=null; closeModal('uploadModal'); renderContent();
@@ -1984,7 +2014,7 @@ async function handleUploadSubmit(){
     }
     const published=await DataService.publishVideo({
       title,category:$('#upCategory').value,duration:$('#upDuration').value,
-      description:$('#upDesc').value,cover:ui.upCover,coverFile
+      description:$('#upDesc').value,cover:ui.upCover,coverFile,videoUrl:link
     },file);
     if(!published.ok) throw new Error(published.error||'Не удалось опубликовать');
     ui.category='all';ui.subFilter=null;closeModal('uploadModal');
