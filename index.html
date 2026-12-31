@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-MNMEYZmolt6abDC0fHhkmS9z/Zc6DAR28eir9aeRvOc='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-aU6F+dqH0lCQpzsUeXhXW8R5SSl85lBUBMjxFAm02ew='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -715,9 +715,10 @@ video,.player-shell video{filter:none!important}
 @keyframes float3d{0%,100%{transform:rotateY(-10deg) rotateX(6deg)}50%{transform:rotateY(10deg) rotateX(-4deg)}}
 @keyframes spin3d{0%{transform:rotateY(0) rotateX(0)}100%{transform:rotateY(360deg) rotateX(0)}}
 @keyframes sheen3d{0%{background-position:180% 0}100%{background-position:-80% 0}}
-@media (max-width:1100px){.header-brand-name{display:none}}
+@media (min-width:769px){.header-brand{display:none!important}}
 @media (max-width:1100px) and (min-width:769px){.analytics-pill .ap-item:nth-child(2){display:none}.auth-cta{padding:0 10px!important;font-size:11px!important}}
-@media (max-width:768px){.header-brand{order:0;flex:1 1 auto}.header-brand-name{display:inline}.logo3d-spin{animation:float3d 7s ease-in-out infinite!important}}
+.brand-mark .logo3d{width:36px;height:36px}
+@media (max-width:768px){.header-brand{display:flex!important;order:0;flex:1 1 auto}.header-brand-name{display:inline}.logo3d-spin{animation:float3d 7s ease-in-out infinite!important}}
 </style>
 </head>
 <body>
@@ -767,7 +768,18 @@ video,.player-shell video{filter:none!important}
   <!-- LEFT SIDEBAR -->
   <aside class="sidebar">
     <div class="brand spotlight" data-view="feed" role="button" tabindex="0" title="На главную">
-      <span class="brand-mark"><svg class="icon"><use href="#i-code"/></svg></span>
+      <span class="brand-mark">
+        <span class="logo3d" aria-hidden="true">
+          <span class="logo3d-tilt"><span class="logo3d-spin">
+            <span class="l3d-back"></span>
+            <span class="l3d-bracket l3d-left">&lt;</span>
+            <span class="l3d-bracket l3d-right">&gt;</span>
+            <span class="l3d-slash">/</span>
+            <span class="l3d-line"></span>
+            <span class="l3d-sheen"></span>
+          </span></span>
+        </span>
+      </span>
       <span class="brand-name">DarkCode <em>Studio</em></span>
     </div>
     <div class="side-scroll">
@@ -3372,46 +3384,54 @@ try {
 <script>
 try {
   (function () {
-    var logo = document.getElementById('logo3d');
-    var tilt = document.getElementById('logo3dTilt');
+    var logos = Array.prototype.slice.call(document.querySelectorAll('.logo3d'));
     var brand = document.getElementById('headerBrand');
-    if (!logo || !tilt || !brand) return;
+    if (!logos.length) return;
 
     var fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
     window.addEventListener('mousemove', function (e) {
-      if (!fine || window.innerWidth <= 768) {
-        tilt.style.setProperty('--rx', '0deg');
-        tilt.style.setProperty('--ry', '0deg');
-        return;
-      }
-      var r = logo.getBoundingClientRect();
-      var dx = e.clientX - (r.left + r.width / 2);
-      var dy = e.clientY - (r.top + r.height / 2);
-      var k = Math.max(0, Math.min(1, 1 - Math.hypot(dx, dy) / 420));
-      var ry = Math.max(-18, Math.min(18, dx / 24)) * k;
-      var rx = -Math.max(-18, Math.min(18, dy / 24)) * k;
-      tilt.style.setProperty('--rx', rx.toFixed(1) + 'deg');
-      tilt.style.setProperty('--ry', ry.toFixed(1) + 'deg');
+      logos.forEach(function (logo) {
+        var tilt = logo.querySelector('.logo3d-tilt');
+        if (!tilt) return;
+        if (!fine || window.innerWidth <= 768) {
+          tilt.style.setProperty('--rx', '0deg');
+          tilt.style.setProperty('--ry', '0deg');
+          return;
+        }
+        var r = logo.getBoundingClientRect();
+        if (!r.width) return;
+        var dx = e.clientX - (r.left + r.width / 2);
+        var dy = e.clientY - (r.top + r.height / 2);
+        var k = Math.max(0, Math.min(1, 1 - Math.hypot(dx, dy) / 420));
+        var ry = Math.max(-18, Math.min(18, dx / 24)) * k;
+        var rx = -Math.max(-18, Math.min(18, dy / 24)) * k;
+        tilt.style.setProperty('--rx', rx.toFixed(1) + 'deg');
+        tilt.style.setProperty('--ry', ry.toFixed(1) + 'deg');
+      });
     }, { passive: true });
 
-    logo.addEventListener('mouseenter', function () {
-      logo.classList.remove('spin');
-      void logo.offsetWidth;
-      logo.classList.add('spin');
-    });
-    logo.addEventListener('animationend', function (e) {
-      if (e.animationName === 'spin3d') logo.classList.remove('spin');
+    logos.forEach(function (logo) {
+      logo.addEventListener('mouseenter', function () {
+        logo.classList.remove('spin');
+        void logo.offsetWidth;
+        logo.classList.add('spin');
+      });
+      logo.addEventListener('animationend', function (e) {
+        if (e.animationName === 'spin3d') logo.classList.remove('spin');
+      });
     });
 
-    brand.addEventListener('click', function () {
-      var sidebarBrand = document.querySelector('.brand');
-      if (sidebarBrand) sidebarBrand.click();
-      var scroller = document.getElementById('contentScroll');
-      if (scroller) scroller.scrollTop = 0;
-    });
-    brand.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); brand.click(); }
-    });
+    if (brand) {
+      brand.addEventListener('click', function () {
+        var sidebarBrand = document.querySelector('.brand');
+        if (sidebarBrand) sidebarBrand.click();
+        var scroller = document.getElementById('contentScroll');
+        if (scroller) scroller.scrollTop = 0;
+      });
+      brand.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); brand.click(); }
+      });
+    }
   })();
 } catch (e) {}
 </script>
