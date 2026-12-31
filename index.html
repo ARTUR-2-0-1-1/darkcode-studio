@@ -2735,7 +2735,7 @@ $('#contentInner').addEventListener('click',async e=>{
     case 'send-comment': sendComment(ui.watchId); break;
     case 'favorite': {
       if(!requireAuth('добавлять видео в избранное')) return;
-      const res=DataService.toggleFavorite(v.id);
+      const res=await DataService.toggleFavorite(v.id);
       if(!res.ok){ toast('Ошибка',res.error||'Не удалось выполнить действие'); return; }
       renderShell(); renderContent(); toast('Избранное',res.added?'Добавлено':'Удалено'); break; }
     case 'like': case 'dislike': {
