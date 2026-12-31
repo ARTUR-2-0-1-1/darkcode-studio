@@ -1035,7 +1035,8 @@ const SecurityService = {
       if (!['https://accounts.google.com','accounts.google.com','https://google.com'].includes(p.iss))
         return { ok:false, error:'Не доверенный издатель токена' };
       if (p.aud !== clientId) return { ok:false, error:'Токен выдан для другого приложения' };
-      if (!p.exp || p.exp <= now) return { ok:false, error:'Срок действия токена истёк' };
+      /* Запас 5 минут на рассинхрон часов/кэшированный токен GIS */
+      if (p.exp && (Number(p.exp) + 300) * 1000 < Date.now()) return { ok:false, error:'Срок действия токена истёк' };
       if (p.nbf && p.nbf > now + 60) return { ok:false, error:'Токен ещё не действует' };
       if (p.email_verified !== true) return { ok:false, error:'Почта не подтверждена Google' };
       if (!p.sub || typeof p.sub !== 'string') return { ok:false, error:'Отсутствует идентификатор пользователя' };
@@ -1539,6 +1540,7 @@ function initGIS(){
         callback: handleGoogleCredential,
         context: 'signin',
         ux_mode: 'popup',
+        auto_select: false,
         /* СЕРВЕР: state/nonce и подпись ID-токена проверяются на бэкенде перед выдачей сессии. */
         state: SecurityService.newNonce()
       });
@@ -1559,6 +1561,22 @@ function renderGoogleButton(){
     theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ru'
   });
 }
+/* Очистка закэшированного/истёкшего токена Google и старой сессии при ошибке exp */
+function resetStaleGoogleAuth(){
+  if (GIS_ENABLED && googleLoaded && window.google?.accounts?.id?.disableAutoSelect){
+    try{ google.accounts.id.disableAutoSelect(); }catch(_){}
+  }
+  const stale = (k) => /supabase|auth|oauth|session|token/i.test(String(k||''));
+  try{
+    const keys=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(stale(k)) keys.push(k); }
+    keys.forEach(k=>localStorage.removeItem(k));
+  }catch(_){}
+  try{
+    const keys=[]; for(let i=0;i<sessionStorage.length;i++){ const k=sessionStorage.key(i); if(stale(k)) keys.push(k); }
+    keys.forEach(k=>sessionStorage.removeItem(k));
+  }catch(_){}
+  state.auth={ signedIn:false, provider:null, userId:'', googleSub:'', supabaseUid:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' };
+}
 async function handleGoogleCredential(response){
   try{
     let expected=null;
@@ -1578,8 +1596,10 @@ async function handleGoogleCredential(response){
       sessionNonce:expected};
     await cloudSyncGoogle(p);
   }catch(err){
+    const msg=err?.message||'Не удалось проверить аккаунт Google';
+    if (/истёк|expired|token/i.test(msg)) resetStaleGoogleAuth();
     ui.authStep='signin';renderAuthModal();
-    showAuthError(err.message||'Не удалось проверить аккаунт Google');
+    showAuthError(msg);
   }
 }
 function showAuthError(msg){
