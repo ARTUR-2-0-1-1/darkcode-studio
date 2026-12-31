@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-V338PPRgnXod5NasLDuyzzV+8QXrcDMUqVb06yQK4FY='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-AoC5JGTyZeKFB1sRBnsSmymaAblh+Gga7VxjiQDkdEg='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -576,6 +576,11 @@ video,.player-shell video{filter:none!important}
 @media (max-height:640px){.brand{padding:16px 20px 14px}.group-label{padding:4px 12px 8px}.sub-item{padding:5px 10px}.sub-item .avatar{width:25px;height:25px}.subs-more{margin-top:4px;padding:6px 11px}.hairline{margin:10px 12px}.nav-item{height:36px}.side-footer{padding:8px 12px 12px}.menu-trigger{height:40px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
+/* ---------- Clickable author identity ---------- */
+.author-hit{display:flex;align-items:center;gap:9px;min-width:0;flex:1;cursor:pointer;border-radius:8px;transition:opacity .2s}
+.author-hit.inline{display:inline-flex;flex:none;gap:0;vertical-align:baseline}
+.author-hit .avatar{flex:none}
+.author-hit:hover .card-author span:first-child,.author-hit:hover strong{color:var(--white);text-decoration:underline;text-underline-offset:2px}
 /* ---------- Fullscreen player container & control layering ---------- */
 .player-shell.fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;border-radius:0!important;z-index:1000!important}
 .player-shell:fullscreen,.player-shell:-webkit-full-screen{width:100vw!important;height:100vh!important;border-radius:0!important}
@@ -1132,6 +1137,7 @@ const mediaCache = {}, pendingFiles = {};
 const ui = {
   view:'feed', category:'all', categories:[], sortRecent:false,
   query:'', subFilter:null, playlistId:null, playlistQueue:[], watchId:null,
+  profileChannelId:null, profileData:null,
   subsExpanded:false, notifOpen:false, analyticsOpen:false, analyticsData:null,
   pendingPlaylistVideo:null,
   upVideo:null, upCover:null, reattachId:null,
@@ -1409,6 +1415,23 @@ function renderAnalyticsPanel(){
   ];
   pop.innerHTML=`<div class="ap-head"><div><div class="ap-title">Аналитика платформы</div><div class="ap-sub">Реальные данные Supabase · 14 дней</div></div><span class="ap-sub">LIVE</span></div>
     <div class="ap-grid">${cards.map(([label,val,hint,series,id])=>`<div class="ap-card"><div class="ap-label">${esc(label)}</div><div class="ap-value">${esc(val)}</div><div class="ap-hint">${esc(hint)}</div><div class="ap-chart">${sparklineHTML(series,d.labels,id)}</div></div>`).join('')}</div>`;
+}
+
+/* ---------- Профиль канала другого пользователя ---------- */
+async function cloudLoadChannelProfile(channelId){
+  if(!supabaseClient || !channelId) return;
+  try{
+    const [{data:row,error:e1},{count,error:e2}]=await Promise.all([
+      supabaseClient.from('channels').select('id,name,handle,description,avatar_url,banner_url,created_at,show_email').eq('id',channelId).maybeSingle(),
+      supabaseClient.from('subscriptions').select('subscriber_id',{count:'exact',head:true}).eq('target_channel_id',channelId)
+    ]);
+    if(e1) throw e1; if(e2) throw e2;
+    if(row){
+      const prev=ui.profileData||{};
+      ui.profileData={...prev,...mapCloudChannel(row),subscribers:Number(count||0),banner:row.banner_url||null,showEmail:!!row.show_email};
+      if(ui.view==='channelProfile' && ui.profileChannelId===channelId) renderContent();
+    }
+  }catch(e){ console.warn('cloudLoadChannelProfile:',e); }
 }
 
 async function cloudSyncGoogle(payload){
@@ -1698,6 +1721,7 @@ function contextLabel(){
   if (ui.view==='history') return 'История';
   if (ui.view==='playlists'||ui.view==='playlistDetail') return 'Плейлисты';
   if (ui.view==='channel') return 'Мой канал';
+  if (ui.view==='channelProfile') return ui.profileData?.name || 'Канал';
   if (ui.subFilter) return ui.subFilter;
   if (ui.query.trim()) return 'Поиск';
   if (ui.sortRecent) return 'Недавно';
@@ -1762,7 +1786,8 @@ function renderShell(){
     $('#subsToggle').hidden = true;
   } else {
     $('#subsBlock').innerHTML = `<div class="subs-list">${shown.map(s=>`
-      <button class="sub-item spotlight ${ui.subFilter===s.name?'selected':''}" type="button" data-sub="${esc(s.name)}">
+      <button class="sub-item spotlight ${ui.view==='channelProfile'&&ui.profileChannelId===s.id?'selected':''}" type="button" data-sub="${esc(s.name)}"
+            data-author-open data-id="${esc(s.id||'')}" data-name="${esc(s.name)}" data-handle="${esc(s.handle||'')}" data-avatar="${esc(s.avatar||'')}">
         <img class="avatar" src="${esc(s.avatar||makeAvatar(s.name))}" alt="" data-name="${esc(s.name)}" referrerpolicy="no-referrer"><span class="sub-name">${esc(s.name)}</span>
       </button>`).join('')}</div>`;
     $('#subsToggle').hidden = subs.length<=4;
@@ -1801,8 +1826,10 @@ function cardHTML(v){
       <span class="thumb-play"><span><svg class="icon"><use href="#i-play"/></svg></span></span>
       <span class="timecode">${esc(v.duration||'00:00')}</span></div>
     <div class="card-body"><div class="card-title">${esc(v.title)}</div>
-      <div class="card-meta"><img class="avatar" src="${esc(v.authorAvatar||makeAvatar(v.author))}" alt="" data-name="${esc(v.author)}" referrerpolicy="no-referrer">
-        <div class="card-author"><span>${esc(v.author)}</span><span>${new Date(v.createdAt).toLocaleDateString('ru-RU')}</span></div>
+      <div class="card-meta"><span class="author-hit" role="button" tabindex="0" title="Открыть канал ${esc(v.author)}"
+            data-author-open data-id="${esc(v.ownerId||'')}" data-name="${esc(v.author)}" data-handle="${esc(v.authorHandle||'')}" data-avatar="${esc(v.authorAvatar||'')}">
+          <img class="avatar" src="${esc(v.authorAvatar||makeAvatar(v.author))}" alt="" data-name="${esc(v.author)}" referrerpolicy="no-referrer">
+          <span class="card-author"><span>${esc(v.author)}</span><span>${new Date(v.createdAt).toLocaleDateString('ru-RU')}</span></span></span>
         <div class="card-stats">${fmtNum(v.views)}</div></div></div></button>`;
 }
 const gridHTML = (list) => `<div class="video-grid">${list.map(cardHTML).join('')}</div>`;
@@ -1816,6 +1843,7 @@ function renderContent(){
   if (ui.view==='playlists'){ box.innerHTML = renderPlaylistsPage(); return; }
   if (ui.view==='playlistDetail'){ box.innerHTML = renderPlaylistDetail(); return; }
   if (ui.view==='channel'){ box.innerHTML = renderChannelPage(); return; }
+  if (ui.view==='channelProfile'){ box.innerHTML = renderChannelProfilePage(); return; }
 
   let eyebrow='Рекомендации', title='Лента';
   if (ui.view==='favorites'){ eyebrow='Библиотека'; title='Избранное'; }
@@ -1904,6 +1932,30 @@ function renderChannelPage(){
       <button class="ghost-btn sm" type="button" data-action="upload">Загрузить видео</button></div>`);
 }
 
+function renderChannelProfilePage(){
+  const c=ui.profileData;
+  if(!c) return emptyCompact('user','Канал не найден','Попробуйте вернуться в ленту.',`<button class="ghost-btn" type="button" data-action="back">← Назад в ленту</button>`);
+  const list=state.videos.filter(v=>v.ownerId===c.id || (!v.ownerId && nameKey(v.author)===nameKey(c.name)));
+  const totalViews=list.reduce((a,v)=>a+(v.views||0),0);
+  const sub=state.subscriptions.some(s=>s.subscribed && (s.id===c.id || nameKey(s.name)===nameKey(c.name)));
+  const subsCount=Number(c.subscribers||0) || subscriberCountFor(c.handle);
+  return `<button class="watch-back" type="button" data-action="back"><svg class="icon sm"><use href="#i-arrow-left"/></svg> Назад в ленту</button>
+    <div class="channel-banner">${c.banner?`<img src="${esc(c.banner)}" alt="Баннер канала" referrerpolicy="no-referrer">`:''}</div>
+    <div class="channel-head">
+      <img class="avatar" src="${esc(c.avatar||makeAvatar(c.name))}" alt="" data-name="${esc(c.name)}" referrerpolicy="no-referrer">
+      <div class="channel-head-info">
+        <h2>${esc(c.name)}</h2>
+        <div class="channel-handle">${c.handle?'@'+esc(c.handle)+' · ':''}${c.createdAt?new Date(c.createdAt).toLocaleDateString('ru-RU'):''}</div>
+        ${c.description?`<div class="channel-desc">${esc(c.description)}</div>`:''}
+        <div class="channel-stats"><span><b>${fmtNum(subsCount)}</b> подписчиков</span><span><b>${list.length}</b> видео</span><span><b>${fmtNum(totalViews)}</b> просмотров</span></div>
+      </div>
+      <div class="channel-head-actions">
+        <button class="subscribe-btn ${sub?'subscribed':''}" type="button" data-action="subscribe" data-author="${esc(c.name)}" data-handle="${esc(c.handle)}" data-avatar="${esc(c.avatar)}" data-channel-id="${esc(c.id)}">${sub?'Вы подписаны':'Подписаться'}</button>
+      </div>
+    </div>` + (list.length ? gridHTML(list) : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-film"/></svg></div>
+      <div class="empty-inline-text"><strong>На канале пока нет видео</strong><span>Автор ещё не опубликовал ни одного ролика</span></div></div>`);
+}
+
 /* ---------- Full YouTube-style watch page ---------- */
 function renderWatch(){
   const v = state.videos.find(x=>x.id===ui.watchId);
@@ -1922,9 +1974,13 @@ function renderWatch(){
   const renderComment = (c, isReply=false) => {
     const r = cr[c.id] || '';
     return `<div class="comment ${isReply?'reply':''}">
-      <img class="avatar" src="${esc(c.avatar||makeAvatar(c.author))}" alt="" data-name="${esc(c.author)}" referrerpolicy="no-referrer">
+      <span class="author-hit" role="button" tabindex="0" title="Открыть канал ${esc(c.author)}"
+            data-author-open data-id="${esc(c.channelId||c.ownerId||'')}" data-name="${esc(c.author)}" data-handle="${esc(c.handle||'')}" data-avatar="${esc(c.avatar||'')}">
+        <img class="avatar" src="${esc(c.avatar||makeAvatar(c.author))}" alt="" data-name="${esc(c.author)}" referrerpolicy="no-referrer">
+      </span>
       <div class="comment-main">
-        <div class="comment-head"><strong>${esc(c.author)}</strong>
+        <div class="comment-head"><span class="author-hit inline" role="button" tabindex="0" data-author-open
+              data-id="${esc(c.channelId||c.ownerId||'')}" data-name="${esc(c.author)}" data-handle="${esc(c.handle||'')}" data-avatar="${esc(c.avatar||'')}"><strong>${esc(c.author)}</strong></span>
           ${c.handle?`<span class="comment-handle">@${esc(c.handle)}</span>`:''}
           <span class="comment-time">${timeStr(c.time)}</span>
           ${c.author===state.channel?.name?`<button class="comment-del" type="button" ${isReply?`data-del-reply="${esc(c.replyTo)}:${esc(c.id)}"`:`data-del-comment="${esc(c.id)}"`}>Удалить</button>`:''}</div>
@@ -2272,12 +2328,15 @@ const DataService = {
     if(error) throw error;
     item.likes=next; return {ok:true};
   },
-  async subscribe(author,handle,avatar){
+  async subscribe(author,handle,avatar,channelId=''){
     if(!isReady()) return {ok:false,auth:true};
-    const {data:targetRow,error:targetError}=await supabaseClient.from('channels').select('id,name,handle')
-      .eq('handle',handleKey(handle)).maybeSingle();
-    if(targetError) throw targetError;
-    const target=targetRow?.id;
+    let target=channelId||'';
+    if(!target){
+      const {data:targetRow,error:targetError}=await supabaseClient.from('channels').select('id,name,handle')
+        .eq('handle',handleKey(handle)).maybeSingle();
+      if(targetError) throw targetError;
+      target=targetRow?.id;
+    }
     if(!target) return {ok:false,error:'Канал не найден в Supabase'};
     if(target===state.channel.userId) return {ok:false,error:'Нельзя подписаться на собственный канал'};
     const existing=state.subscriptions.some(x=>x.id===target&&x.subscribed);
@@ -2419,9 +2478,27 @@ function render(){ renderShell(); renderContent(); }
 function setView(view, opts={}){
   stopSim(); ui.view=view;
   if (view!=='watch'){ ui.watchId=null; setHash(''); }
+  if (view!=='channelProfile'){ ui.profileChannelId=null; ui.profileData=null; }
   if (!opts.keepFilters){ ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
   if (view!=='feed'||opts.resetSub) ui.subFilter=null;
   render(); $('#contentScroll').scrollTop=0;
+}
+function openChannelProfile(identity){
+  if(!identity) return;
+  const id=identity.id||'';
+  const name=sanitizeText(identity.name||'',40);
+  if(state.channel && (id===state.channel.userId || (!id && nameKey(name)===nameKey(state.channel.name)))){
+    setView('channel'); return;
+  }
+  const matched=state.videos.find(v=>v.ownerId===id || (!id && nameKey(v.author)===nameKey(name)));
+  const channelId=id || matched?.ownerId || '';
+  const handle=identity.handle||matched?.authorHandle||'';
+  const avatar=SecurityService.safeDataImage(identity.avatar) || matched?.authorAvatar || makeAvatar(name);
+  ui.profileChannelId=channelId;
+  ui.profileData={ id:channelId, name, handle, avatar, banner:null, description:'', createdAt:matched?.createdAt||Date.now(), subscribers:0 };
+  ui.view='channelProfile'; ui.watchId=null; setHash('');
+  render(); $('#contentScroll').scrollTop=0;
+  if(channelId && supabaseClient) cloudLoadChannelProfile(channelId);
 }
 function openVideo(id){
   const v=state.videos.find(x=>x.id===id); if(!v) return;
@@ -2794,6 +2871,8 @@ function applyCropTransform(){
 $('#contentInner').addEventListener('click',async e=>{
   const rmCat=e.target.closest('[data-remove-cat]');
   if(rmCat){ ui.categories=ui.categories.filter(x=>x!==rmCat.dataset.removeCat); render(); return; }
+  const authorHit=e.target.closest('[data-author-open]');
+  if(authorHit){ e.stopPropagation(); openChannelProfile({id:authorHit.dataset.id,name:authorHit.dataset.name,handle:authorHit.dataset.handle,avatar:authorHit.dataset.avatar}); return; }
   const open=e.target.closest('[data-open]'); if(open){ openVideo(open.dataset.open); return; }
   const pl=e.target.closest('[data-playlist]'); if(pl){ ui.playlistId=pl.dataset.playlist; setView('playlistDetail'); return; }
   const playPl=e.target.closest('[data-play-playlist]');
@@ -2852,8 +2931,7 @@ $('#contentInner').addEventListener('click',async e=>{
     case 'back-to-playlists': setView('playlists'); break;
     case 'open-author': {
       if(!v) break;
-      if(state.channel && v.ownerId===state.channel.userId){ setView('channel'); break; }
-      ui.subFilter=v.author; ui.category='all'; setView('feed'); break; }
+      openChannelProfile({id:v.ownerId,name:v.author,handle:v.authorHandle,avatar:v.authorAvatar}); break; }
     case 'settings-channel': openSettings('channel'); break;
     case 'reset-filters': ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; ui.categories=[]; ui.sortRecent=false; ui.category='all'; ui.subFilter=null; render(); break;
     case 'clear-sub': ui.subFilter=null; render(); break;
@@ -2871,13 +2949,19 @@ $('#contentInner').addEventListener('click',async e=>{
       renderContent(); break; }
     case 'subscribe': {
       if(!requireAuth('подписываться на каналы')) return;
-      let res; try{res=await DataService.subscribe(act.dataset.author,act.dataset.handle,act.dataset.avatar);}catch(err){toast('Supabase',cloudError(err));return;}
+      let res; try{res=await DataService.subscribe(act.dataset.author,act.dataset.handle,act.dataset.avatar,act.dataset.channelId||'');}catch(err){toast('Supabase',cloudError(err));return;}
       if(!res.ok){ toast('Подписка',res.error||'Не удалось подписаться'); return; }
       renderShell(); renderContent();
       toast('Подписка',res.subscribed?`Вы подписались на ${res.name}`:`Подписка на ${res.name} отменена`); break; }
     case 'add-playlist': if(v) openPlaylistModal(v.id); break;
     case 'reattach': if(v) openUploadModal(v.id); break;
   }
+});
+
+$('#contentInner').addEventListener('keydown',e=>{
+  const h=e.target.closest('[data-author-open][role="button"]');
+  if(h && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation();
+    openChannelProfile({id:h.dataset.id,name:h.dataset.name,handle:h.dataset.handle,avatar:h.dataset.avatar}); }
 });
 
 /* ---------- Topbar dynamic events ---------- */
@@ -2909,7 +2993,8 @@ $('#topbarRight').addEventListener('mouseleave',()=>{ $$('.ap-tooltip').forEach(
 $('#userNav').addEventListener('click',e=>{ const b=e.target.closest('[data-view]'); if(b) setView(b.dataset.view); });
 $('.brand').addEventListener('click',()=>{ ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{resetSub:true}); });
 $('.brand').addEventListener('keydown',e=>{ if(e.key==='Enter'){ ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{resetSub:true}); } });
-$('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-sub]'); if(!b) return; ui.subFilter=b.dataset.sub; ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{keepFilters:true}); });
+$('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-author-open]')||e.target.closest('[data-sub]'); if(!b) return;
+  openChannelProfile({id:b.dataset.id||'',name:b.dataset.name||b.dataset.sub||'',handle:b.dataset.handle||'',avatar:b.dataset.avatar||''}); });
 $('#subsToggle').addEventListener('click',()=>{ ui.subsExpanded=!ui.subsExpanded; renderShell(); });
 $('#catNav').addEventListener('click',e=>{
   const b=e.target.closest('[data-cat]'); if(!b) return;
