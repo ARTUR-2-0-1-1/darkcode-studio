@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-aU6F+dqH0lCQpzsUeXhXW8R5SSl85lBUBMjxFAm02ew='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-3Xmg+f3PloHM0UTAoNQzbxVxpPCffsEj7Zuc+gP+jdY='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -213,8 +213,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   background:var(--glass);border:1px solid var(--hair);box-shadow:var(--shadow-card)}
 .video-card:hover{background:var(--glass-hi);border-color:var(--hair-hi);box-shadow:var(--shadow-hover);transform:translateY(-3px)}
 .thumb{position:relative;aspect-ratio:16/9;border-radius:11px;overflow:hidden;background:#0b0b0b}
-.thumb img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.03);transition:transform .65s var(--ease),filter .5s var(--ease)}
-.video-card:hover .thumb img{transform:scale(1.045);filter:grayscale(1) contrast(1.08) brightness(1.07)}
+.thumb img{width:100%;height:100%;object-fit:cover;filter:none!important;transition:transform .65s var(--ease)}
+.video-card:hover .thumb img{transform:scale(1.045);filter:none!important}
 .thumb::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 55%,rgba(5,5,5,.45))}
 .thumb-play{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;transform:scale(.84);transition:opacity .35s var(--ease),transform .4s var(--ease)}
 .video-card:hover .thumb-play{opacity:1;transform:scale(1)}
@@ -348,7 +348,7 @@ video,.player-shell video{filter:none!important}
 /* ---------- Channel page ---------- */
 .channel-banner{height:132px;border-radius:16px;position:relative;overflow:hidden;border:1px solid var(--hair);
   background:radial-gradient(ellipse 60% 120% at 22% 0%,rgba(255,255,255,.09),transparent 70%),linear-gradient(120deg,#111111,#050505)}
-.channel-banner img{width:100%;height:100%;object-fit:cover;filter:grayscale(1)}
+.channel-banner img{width:100%;height:100%;object-fit:cover;filter:none!important}
 .channel-head{display:flex;align-items:flex-start;gap:20px;padding:0 4px 22px;margin-top:-34px;position:relative;z-index:2}
 .channel-head img.avatar{width:86px;height:86px;flex:none;border-radius:50%;object-fit:cover;border:2px solid var(--black);box-shadow:0 12px 34px rgba(0,0,0,.6)}
 .channel-head-info{flex:1;min-width:0;padding-top:50px}
@@ -435,7 +435,7 @@ video,.player-shell video{filter:none!important}
 .banner-preview{height:104px;border-radius:12px;position:relative;overflow:hidden;margin-bottom:10px;
   background:radial-gradient(ellipse 60% 120% at 22% 0%,rgba(255,255,255,.07),transparent 70%),rgba(255,255,255,.02);
   border:1px dashed var(--hair-hi);display:grid;place-items:center}
-.banner-preview img{width:100%;height:100%;object-fit:cover;filter:grayscale(1)}
+.banner-preview img{width:100%;height:100%;object-fit:cover;filter:none!important}
 .banner-preview span{font-size:11px;color:var(--dim)}
 .bg-controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .bg-preview{height:80px;border-radius:12px;display:grid;place-items:center;overflow:hidden;background-size:cover;background-position:center;
@@ -449,7 +449,7 @@ video,.player-shell video{filter:none!important}
 .video-manage-list{display:flex;flex-direction:column;gap:8px}
 .video-manage-row{display:flex;align-items:center;gap:11px;padding:8px;border-radius:12px;background:var(--glass-soft);border:1px solid var(--hair)}
 .video-manage-row:hover{background:var(--glass-hi);border-color:var(--hair-hi)}
-.video-manage-row img.thumb-sm{width:84px;aspect-ratio:16/9;border-radius:8px;object-fit:cover;filter:grayscale(1);flex:none}
+.video-manage-row img.thumb-sm{width:84px;aspect-ratio:16/9;border-radius:8px;object-fit:cover;filter:none!important;flex:none}
 .video-manage-info{flex:1;min-width:0}
 .video-manage-info strong{display:block;font-size:12px;color:var(--light);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .video-manage-info span{font-family:var(--mono);font-size:9.5px;color:var(--dim)}
@@ -462,7 +462,7 @@ video,.player-shell video{filter:none!important}
 .dz-hint{font-size:11px;color:var(--dim)}
 .upload-grid{display:grid;grid-template-columns:216px minmax(0,1fr);gap:16px;margin-top:16px}
 .cover-drop{min-height:0;height:100%;position:relative;overflow:hidden}
-.cover-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1)}
+.cover-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:none!important}
 #coverPlaceholder{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--dim);font-size:12px}
 #coverPlaceholder small{font-size:10px}
 .upload-fields .field:last-child{margin-bottom:0}
@@ -548,7 +548,7 @@ video,.player-shell video{filter:none!important}
 .pl-detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
 .pl-video-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;
   background:var(--glass-soft);border:1px solid var(--hair);margin-bottom:8px}
-.pl-video-row img{width:92px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;filter:grayscale(1);flex:none;cursor:pointer}
+.pl-video-row img{width:92px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;filter:none!important;flex:none;cursor:pointer}
 .pl-video-info{flex:1;min-width:0}
 .pl-video-info strong{display:block;font-size:12.5px;color:var(--white);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .pl-video-info span{font-family:var(--mono);font-size:9.5px;color:var(--dim)}
@@ -719,6 +719,12 @@ video,.player-shell video{filter:none!important}
 @media (max-width:1100px) and (min-width:769px){.analytics-pill .ap-item:nth-child(2){display:none}.auth-cta{padding:0 10px!important;font-size:11px!important}}
 .brand-mark .logo3d{width:36px;height:36px}
 @media (max-width:768px){.header-brand{display:flex!important;order:0;flex:1 1 auto}.header-brand-name{display:inline}.logo3d-spin{animation:float3d 7s ease-in-out infinite!important}}
+
+/* Пользовательские изображения: всегда оригинальные цвета (интерфейс остаётся монохромным) */
+img.avatar,.channel-avatar-btn img,.brand-mark img,.thumb img,.related-item .thumb img,
+.channel-banner img,.banner-preview img,.bg-preview img,.cover-drop img,#coverPreviewImg,
+.video-manage-row img.thumb-sm,.pl-video-row img,.crop-stage img,.auth-email-chip img,
+.analytics-pill img,.site-footer img{filter:none!important}
 </style>
 </head>
 <body>
@@ -1218,6 +1224,7 @@ const ui = {
   view:'feed', category:'all', categories:[], sortRecent:false,
   query:'', subFilter:null, playlistId:null, playlistQueue:[], watchId:null,
   profileChannelId:null, profileData:null, pendingStartAt:0, suppressMiniOnce:false,
+  channelTab:'videos', communityPosts:[], communityLikedPosts:{}, communityPostFile:null, communityPostPreview:'',
   subsExpanded:false, notifOpen:false, analyticsOpen:false, analyticsData:null,
   pendingPlaylistVideo:null,
   upVideo:null, upCover:null, reattachId:null,
@@ -2026,7 +2033,7 @@ function renderChannelPage(){
         <button class="ghost-btn sm" type="button" data-action="settings-channel"><svg class="icon sm"><use href="#i-settings"/></svg> Настроить канал</button>
         <button class="primary-btn" type="button" data-action="upload"><svg class="icon sm"><use href="#i-upload"/></svg> Загрузить видео</button>
       </div>
-    </div>` + (own.length ? gridHTML(own) : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-film"/></svg></div>
+    </div>` + channelSectionsHTML(c, c.userId, own.length ? gridHTML(own) : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-film"/></svg></div>
       <div class="empty-inline-text"><strong>На канале пока нет видео</strong><span>Первый ролик появится здесь сразу после публикации</span></div>
       <button class="ghost-btn sm" type="button" data-action="upload">Загрузить видео</button></div>`);
 }
@@ -2051,8 +2058,146 @@ function renderChannelProfilePage(){
       <div class="channel-head-actions">
         <button class="subscribe-btn ${sub?'subscribed':''}" type="button" data-action="subscribe" data-author="${esc(c.name)}" data-handle="${esc(c.handle)}" data-avatar="${esc(c.avatar)}" data-channel-id="${esc(c.id)}">${sub?'Вы подписаны':'Подписаться'}</button>
       </div>
-    </div>` + (list.length ? gridHTML(list) : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-film"/></svg></div>
+    </div>` + channelSectionsHTML(c, c.id, list.length ? gridHTML(list) : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-film"/></svg></div>
       <div class="empty-inline-text"><strong>На канале пока нет видео</strong><span>Автор ещё не опубликовал ни одного ролика</span></div></div>`);
+}
+
+/* ---------- Community tab ---------- */
+const COMMUNITY_MAX = 2000;
+const communitySheet = new CSSStyleSheet();
+/* Отдельная таблица стилей: <style> защищён хэшем в CSP и не меняется */
+communitySheet.replaceSync(`
+.ch-tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-bottom:18px}
+.ch-tab{min-height:44px;padding:0 16px;font-size:13px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
+.ch-tab:hover,.ch-tab[aria-selected="true"]{color:var(--white)}
+.ch-tab[aria-selected="true"]{border-bottom-color:var(--white)}
+.cm-wrap{max-width:680px;display:flex;flex-direction:column;gap:12px}
+.cm-box{border:1px solid var(--hair);border-radius:14px;background:rgba(255,255,255,.025);padding:14px}
+.cm-box textarea{width:100%;min-height:84px;resize:vertical;background:transparent;border:0;outline:none;color:var(--white);font-size:13px;line-height:1.55}
+.cm-box:focus-within{border-color:var(--hair-hi)}
+.cm-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cm-grow{flex:1}
+.cm-muted{font-size:11px;color:var(--dim)}
+.cm-row img.avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--hair-hi)}
+.cm-name{display:flex;flex-direction:column;font-size:13px;color:var(--white);min-width:0}
+.cm-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;color:var(--white);margin:10px 0}
+.cm-img{display:block;max-width:100%;max-height:480px;border-radius:10px;margin:10px 0;filter:none!important}
+.cm-preview{max-height:160px}
+`);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, communitySheet];
+
+function resetCommunity(channelId){
+  if(ui.communityPostPreview) URL.revokeObjectURL(ui.communityPostPreview);
+  Object.assign(ui,{channelTab:'videos', communityChannelId:channelId, communityPosts:[], communityLikedPosts:{},
+    communityPostFile:null, communityPostPreview:'', communityDraft:'', communityStatus:'idle', communityBusy:false});
+}
+const isOwnCommunity = () => !!(isReady() && ui.communityChannelId === state.channel.userId);
+/* Показываем только картинки из публичного бакета images этого проекта */
+const communityImage = url => String(url||'').startsWith(SUPABASE_URL+'/storage/v1/object/public/images/') ? url : '';
+/* В отличие от sanitizeText сохраняет переносы строк */
+const cleanPostText = v => String(v||'').normalize('NFC').replace(/\r\n?/g,'\n')
+  .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u202A-\u202E\u2060-\u2069\uFEFF]/g,'').trim().slice(0,COMMUNITY_MAX);
+
+function channelSectionsHTML(channel, channelId, videosHTML){
+  if(ui.communityChannelId !== channelId) resetCommunity(channelId);
+  const tab=(id,label)=>`<button class="ch-tab" type="button" role="tab" aria-selected="${ui.channelTab===id}" data-community="tab" data-id="${id}">${label}</button>`;
+  return `<div class="ch-tabs" role="tablist">${tab('videos','Видео')}${tab('community','Сообщество')}</div>`
+    + (ui.channelTab==='community' ? communityHTML(channel) : videosHTML);
+}
+function communityHTML(channel){
+  const own=isOwnCommunity(), off=ui.communityBusy?'disabled':'';
+  const form = own ? `<div class="cm-box">
+    <textarea id="cmText" maxlength="${COMMUNITY_MAX}" aria-label="Текст поста" placeholder="Поделитесь новостью или идеей с подписчиками..." ${off}>${esc(ui.communityDraft)}</textarea>
+    ${ui.communityPostPreview?`<img class="cm-img cm-preview" src="${esc(ui.communityPostPreview)}" alt="Прикреплённая картинка">`:''}
+    <div class="cm-row"><input type="file" id="cmFile" accept="image/jpeg,image/png,image/webp" hidden>
+      <button class="ghost-btn sm" type="button" data-community="attach" ${off}>${ui.communityPostFile?'Заменить картинку':'Прикрепить картинку'}</button>
+      ${ui.communityPostFile?`<button class="ghost-btn sm" type="button" data-community="detach" ${off}>Убрать</button>`:''}
+      <span class="cm-grow"></span><span class="cm-muted" id="cmCount">${ui.communityDraft.length} / ${COMMUNITY_MAX}</span>
+      <button class="primary-btn" type="button" data-community="publish" ${off}>${ui.communityBusy?'Публикуем…':'Опубликовать пост'}</button></div></div>` : '';
+  const note = text => `<div class="cm-box cm-muted">${text}</div>`;
+  let feed;
+  if(ui.communityStatus==='idle'){ loadCommunity(); }
+  if(ui.communityStatus==='loading') feed=note('Загружаем записи…');
+  else if(ui.communityStatus==='error') feed=note('Не удалось загрузить записи. <button class="ghost-btn sm" type="button" data-community="retry">Повторить</button>');
+  else if(!ui.communityPosts.length) feed=note('Автор пока не опубликовал ни одной записи в сообществе');
+  else feed=ui.communityPosts.map(p=>{
+    const img=communityImage(p.image_url), liked=!!ui.communityLikedPosts[p.id];
+    return `<article class="cm-box">
+      <div class="cm-row"><img class="avatar" src="${esc(channel.avatar||makeAvatar(channel.name))}" alt="" data-name="${esc(channel.name)}" referrerpolicy="no-referrer">
+        <span class="cm-name"><strong>${esc(channel.name)}</strong><span class="cm-muted">${new Date(p.created_at).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}</span></span></div>
+      <div class="cm-text">${esc(p.content)}</div>
+      ${img?`<img class="cm-img" src="${esc(img)}" alt="Картинка к посту" loading="lazy">`:''}
+      <div class="cm-row"><button class="ghost-btn sm" type="button" data-community="like" data-id="${esc(p.id)}" aria-pressed="${liked}">${liked?'♥':'♡'} ${fmtNum(p.likes)}</button>
+        <span class="cm-grow"></span>${own?`<button class="ghost-btn sm" type="button" data-community="delete" data-id="${esc(p.id)}">Удалить</button>`:''}</div></article>`;
+  }).join('');
+  return `<div class="cm-wrap">${form}${feed}</div>`;
+}
+function refreshCommunity(){ if(ui.view==='channel'||ui.view==='channelProfile') renderContent(); }
+async function loadCommunity(){
+  const id=ui.communityChannelId;
+  if(!supabaseClient||!id){ ui.communityStatus='error'; return; }
+  ui.communityStatus='loading';
+  try{
+    const rows=[];
+    for(let from=0;;from+=500){
+      const {data,error}=await supabaseClient.from('community_posts').select('*, community_post_likes(count)')
+        .eq('channel_id',id).order('created_at',{ascending:false}).range(from,from+499);
+      if(error) throw error;
+      rows.push(...data); if(data.length<500) break;
+    }
+    const liked={};
+    if(isReady() && rows.length){
+      const {data,error}=await supabaseClient.from('community_post_likes')
+        .select('post_id, community_posts!inner(channel_id)').eq('channel_id',state.channel.userId).eq('community_posts.channel_id',id);
+      if(error) throw error;
+      data.forEach(x=>{ liked[x.post_id]=true; });
+    }
+    if(ui.communityChannelId!==id) return;
+    ui.communityPosts=rows.map(p=>({...p,likes:Number(p.community_post_likes?.[0]?.count||0)}));
+    ui.communityLikedPosts=liked; ui.communityStatus='ready';
+  }catch(e){
+    if(ui.communityChannelId!==id) return;
+    ui.communityStatus='error';
+    if(cloudTableMissing(e)) toast('Сообщество','Выполните community_setup.sql в Supabase SQL Editor.');
+    else console.warn('loadCommunity:',e);
+  }
+  refreshCommunity();
+}
+async function publishCommunityPost(){
+  if(!isOwnCommunity()||ui.communityBusy) return;
+  const id=ui.communityChannelId, content=cleanPostText(ui.communityDraft), file=ui.communityPostFile;
+  if(!content){ toast('Сообщество','Напишите текст поста'); return; }
+  if(!SecurityService.rateLimit('community_post',5000,10,600000)){ toast('Сообщество','Слишком часто. Попробуйте чуть позже.'); return; }
+  ui.communityBusy=true; refreshCommunity();
+  try{
+    const image_url=file ? await cloudUpload('images',file,'image') : null;
+    const {error}=await supabaseClient.from('community_posts').insert({channel_id:id,content,image_url});
+    if(error) throw error;
+    if(ui.communityChannelId!==id) return;
+    if(ui.communityPostPreview) URL.revokeObjectURL(ui.communityPostPreview);
+    Object.assign(ui,{communityDraft:'',communityPostFile:null,communityPostPreview:'',communityStatus:'idle'});
+    toast('Сообщество','Пост опубликован');
+  }catch(e){ toast('Пост не опубликован',cloudError(e)); }
+  if(ui.communityChannelId===id){ ui.communityBusy=false; refreshCommunity(); }
+}
+async function deleteCommunityPost(postId){
+  if(!isOwnCommunity()||!confirm('Удалить этот пост?')) return;
+  const {data,error}=await supabaseClient.from('community_posts').delete().eq('id',postId).eq('channel_id',state.channel.userId).select('id');
+  if(error||!data?.length){ toast('Пост не удалён',error?cloudError(error):'Нет прав на удаление'); return; }
+  ui.communityPosts=ui.communityPosts.filter(p=>String(p.id)!==postId); refreshCommunity();
+}
+const pendingLikes=new Set();
+async function toggleCommunityLike(postId){
+  if(!requireAuth('ставить лайки')) return;
+  const post=ui.communityPosts.find(p=>String(p.id)===postId);
+  if(!post||pendingLikes.has(postId)) return;
+  pendingLikes.add(postId);
+  const liked=!!ui.communityLikedPosts[post.id], table=supabaseClient.from('community_post_likes');
+  const {error}=liked ? await table.delete().eq('post_id',post.id).eq('channel_id',state.channel.userId)
+                      : await table.insert({post_id:post.id,channel_id:state.channel.userId});
+  pendingLikes.delete(postId);
+  if(error){ toast('Лайк',cloudError(error)); return; }
+  ui.communityLikedPosts[post.id]=!liked; post.likes=Math.max(0,post.likes+(liked?-1:1)); refreshCommunity();
 }
 
 /* ---------- Full YouTube-style watch page ---------- */
@@ -2652,7 +2797,7 @@ function captureWatchToMini(){
 function render(){ renderShell(); renderContent(); }
 function setView(view, opts={}){
   if(view!=='watch') captureWatchToMini();
-  stopSim(); ui.view=view;
+  stopSim(); ui.view=view; ui.channelTab='videos';
   if (view!=='watch'){ ui.watchId=null; setHash(''); }
   if (view!=='channelProfile'){ ui.profileChannelId=null; ui.profileData=null; }
   if (!opts.keepFilters){ ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
@@ -2673,7 +2818,7 @@ function openChannelProfile(identity){
   captureWatchToMini();
   ui.profileChannelId=channelId;
   ui.profileData={ id:channelId, name, handle, avatar, banner:null, description:'', createdAt:matched?.createdAt||Date.now(), subscribers:0 };
-  ui.view='channelProfile'; ui.watchId=null; setHash('');
+  ui.view='channelProfile'; ui.channelTab='videos'; ui.watchId=null; setHash('');
   render(); $('#contentScroll').scrollTop=0;
   if(channelId && supabaseClient) cloudLoadChannelProfile(channelId);
 }
@@ -3141,6 +3286,34 @@ $('#contentInner').addEventListener('keydown',e=>{
   const h=e.target.closest('[data-author-open][role="button"]');
   if(h && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation();
     openChannelProfile({id:h.dataset.id,name:h.dataset.name,handle:h.dataset.handle,avatar:h.dataset.avatar}); }
+});
+
+/* ---------- Community events ---------- */
+$('#contentInner').addEventListener('click',e=>{
+  const b=e.target.closest('[data-community]'); if(!b) return;
+  const id=b.dataset.id;
+  switch(b.dataset.community){
+    case 'tab': ui.channelTab=id; if(id==='community'&&ui.communityStatus!=='loading') ui.communityStatus='idle'; refreshCommunity(); break;
+    case 'retry': ui.communityStatus='idle'; refreshCommunity(); break;
+    case 'attach': $('#cmFile').click(); break;
+    case 'detach': URL.revokeObjectURL(ui.communityPostPreview); ui.communityPostFile=null; ui.communityPostPreview=''; refreshCommunity(); break;
+    case 'publish': publishCommunityPost(); break;
+    case 'delete': deleteCommunityPost(id); break;
+    case 'like': toggleCommunityLike(id); break;
+  }
+});
+$('#contentInner').addEventListener('input',e=>{
+  if(e.target.id!=='cmText') return;
+  ui.communityDraft=e.target.value; $('#cmCount').textContent=`${e.target.value.length} / ${COMMUNITY_MAX}`;
+});
+$('#contentInner').addEventListener('change',async e=>{
+  if(e.target.id!=='cmFile') return;
+  const file=e.target.files[0], id=ui.communityChannelId; if(!file) return;
+  const check=await SecurityService.validateFile(file,'image');
+  if(!check.ok){ toast('Картинка',check.error); return; }
+  if(ui.communityChannelId!==id) return;
+  if(ui.communityPostPreview) URL.revokeObjectURL(ui.communityPostPreview);
+  ui.communityPostFile=file; ui.communityPostPreview=URL.createObjectURL(file); refreshCommunity();
 });
 
 /* ---------- Topbar dynamic events ---------- */
