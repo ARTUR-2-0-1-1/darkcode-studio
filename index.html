@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-7l0Ev7ds9qtB34pM3viFSBqhuCh6oowXS0C4uFcjqLg='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-rZOGfM8YAFy6/scHKdKifZhzzZ3PihHiYjAEBwhSCEE='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -495,7 +495,69 @@ video,.player-shell video{filter:none!important}
 .toast .toast-title{font-size:9.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);display:block;margin-bottom:4px}
 @keyframes toastIn{from{opacity:0;transform:translateX(18px) scale(.97)}to{opacity:1;transform:none}}
 
-@media (max-width:1320px){.app{grid-template-columns:222px minmax(0,1fr)}.topbar-context{display:none}.analytics{width:182px}.video-grid{gap:18px}}
+/* ---------- Legal footer & links (OAuth verification) ---------- */
+.site-footer{position:absolute;left:0;right:0;bottom:0;z-index:4;height:34px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;
+  font-size:10.5px;color:var(--dim);background:rgba(5,5,5,.72);backdrop-filter:blur(14px);border-top:1px solid var(--hair)}
+.site-footer a,.legal-links a,.drawer-legal a{color:var(--muted);text-decoration:none;transition:color .2s}
+.site-footer a:hover,.legal-links a:hover,.drawer-legal a:hover{color:var(--white)}
+.legal-links{display:flex;gap:14px;flex-wrap:wrap;padding:10px 10px 2px;margin-top:6px;border-top:1px solid var(--hair);font-size:10.5px}
+.drawer-legal{padding:18px 24px;border-top:1px solid var(--hair);display:flex;gap:18px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+/* ---------- Multi-category active tags ---------- */
+.cat-tags{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cat-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 8px 0 12px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.32);color:var(--white);font-size:11.5px;
+  box-shadow:0 0 18px rgba(255,255,255,.05);cursor:pointer;transition:.25s var(--ease)}
+.cat-chip:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.55)}
+.cat-chip .chip-x{width:18px;height:18px;display:grid;place-items:center;border-radius:50%;font-size:15px;line-height:1;color:var(--muted)}
+.cat-chip:hover .chip-x{color:var(--white)}
+.cat-btn.active{background:rgba(255,255,255,.075);border-color:rgba(255,255,255,.22)}
+/* ---------- Live platform analytics widget ---------- */
+.analytics-wrap{position:relative;flex:none}
+.analytics-pill{display:flex;align-items:center;gap:12px;height:40px;padding:0 13px;border-radius:999px;
+  background:rgba(255,255,255,.035);border:1px solid var(--hair);backdrop-filter:blur(16px);
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.analytics-pill:hover{background:rgba(255,255,255,.06);border-color:var(--hair-hi);color:var(--white)}
+.analytics-pill b{color:var(--white);font-weight:500}
+.analytics-pill .ap-item{display:flex;align-items:center;gap:5px}
+.analytics-pill .ap-dot{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.7)}
+.analytics-popover{position:fixed;top:70px;right:24px;width:min(620px,calc(100vw - 240px));z-index:90;
+  padding:18px;border-radius:18px;background:rgba(14,14,14,.93);backdrop-filter:blur(28px);
+  border:1px solid var(--hair-hi);box-shadow:var(--shadow-float);animation:dropdownIn .3s var(--ease)}
+.ap-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.ap-title{font-size:13px;font-weight:600;color:var(--white)}
+.ap-sub{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.ap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ap-card{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--hair)}
+.ap-label{font-size:10px;color:var(--dim);letter-spacing:.04em;margin-bottom:4px}
+.ap-value{font-family:var(--mono);font-size:20px;font-weight:500;color:var(--white);line-height:1.2}
+.ap-hint{font-family:var(--mono);font-size:9.5px;color:var(--dim);margin-top:3px}
+.ap-chart{position:relative;margin-top:8px;height:44px}
+.ap-chart svg{width:100%;height:100%;display:block;overflow:visible}
+.ap-tooltip{position:absolute;z-index:5;pointer-events:none;padding:4px 8px;border-radius:7px;background:#141414;
+  border:1px solid var(--hair-hi);font-family:var(--mono);font-size:10px;color:var(--white);white-space:nowrap;transform:translate(-50%,-125%)}
+/* ---------- Playlist management ---------- */
+.pl-checks{display:flex;flex-direction:column;gap:7px;max-height:260px;overflow-y:auto;margin-bottom:14px}
+.pl-check{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-radius:12px;
+  background:rgba(255,255,255,.025);border:1px solid var(--hair);cursor:pointer;transition:.25s var(--ease)}
+.pl-check:hover{background:rgba(255,255,255,.06);border-color:var(--hair-hi)}
+.pl-check label{display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;font-size:12.5px;color:var(--light)}
+.pl-check input[type=checkbox]{appearance:none;width:16px;height:16px;border-radius:5px;border:1px solid var(--hair-hi);background:rgba(255,255,255,.03);cursor:pointer;position:relative;flex:none}
+.pl-check input[type=checkbox]:checked{background:var(--white);border-color:var(--white)}
+.pl-check input[type=checkbox]:checked::after{content:'✓';position:absolute;left:2px;top:-3px;font-size:12px;color:var(--black);font-weight:700}
+.pl-check .pl-count{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.pl-detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.pl-video-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;
+  background:var(--glass-soft);border:1px solid var(--hair);margin-bottom:8px}
+.pl-video-row img{width:92px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;filter:grayscale(1);flex:none;cursor:pointer}
+.pl-video-info{flex:1;min-width:0}
+.pl-video-info strong{display:block;font-size:12.5px;color:var(--white);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.pl-video-info span{font-family:var(--mono);font-size:9.5px;color:var(--dim)}
+.pl-video-actions{display:flex;gap:5px}
+.progress-wrap{height:4px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:8px;display:none}
+.progress-wrap.active{display:block}
+.progress-bar{height:100%;width:0;background:var(--light);transition:width .2s linear}
+
+@media (max-width:1320px){.app{grid-template-columns:222px minmax(0,1fr)}.topbar-context{display:none}.analytics{width:182px}.video-grid{gap:18px}.analytics-pill .ap-item:nth-child(3){display:none}}
 @media (max-width:1080px){.app{grid-template-columns:208px minmax(0,1fr)}.analytics{display:none}.workspace-body{grid-template-columns:minmax(0,1fr) 148px}.card-body{padding:10px 8px 7px}.watch-info{grid-template-columns:1fr}.related-col{flex-direction:row;overflow-x:auto;padding-bottom:6px}.related-item{width:230px;flex:none}}
 @media (max-width:960px){.video-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.player-volume{width:44px}}
 @media (max-width:720px){
@@ -508,6 +570,7 @@ video,.player-shell video{filter:none!important}
   .topbar{padding:0 14px;gap:10px}.content-inner{padding:22px 18px 60px}
   .channel-head{flex-wrap:wrap}.channel-head-actions{width:100%}
 }
+@media (max-width:720px){.analytics-popover{width:calc(100vw - 32px);right:16px}.ap-grid{grid-template-columns:1fr}}
 @media (max-width:620px){.workspace-body{grid-template-columns:minmax(0,1fr) 52px}.cats-label,.cat-btn span{display:none}.cat-btn{justify-content:center;padding:0}.top-upload-btn span,.kbd{display:none}.top-upload-btn{width:40px;padding:0;justify-content:center}.upload-grid{grid-template-columns:1fr}.cover-drop{min-height:110px}.field-row{grid-template-columns:1fr}}
 @media (max-width:440px){.video-grid{grid-template-columns:1fr}}
 @media (max-height:640px){.brand{padding:16px 20px 14px}.group-label{padding:4px 12px 8px}.sub-item{padding:5px 10px}.sub-item .avatar{width:25px;height:25px}.subs-more{margin-top:4px;padding:6px 11px}.hairline{margin:10px 12px}.nav-item{height:36px}.side-footer{padding:8px 12px 12px}.menu-trigger{height:40px}}
@@ -583,6 +646,7 @@ video,.player-shell video{filter:none!important}
     </div>
     <div class="side-footer">
       <button class="menu-trigger spotlight" id="settingsOpen" type="button" title="Настройки"><svg class="icon"><use href="#i-menu"/></svg><span>Настройки</span></button>
+      <div class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></div>
     </div>
   </aside>
 
@@ -604,6 +668,7 @@ video,.player-shell video{filter:none!important}
         <div class="bg-layer" id="bgLayer"></div>
         <div class="bg-vignette"></div>
         <div class="content-scroll" id="contentScroll"><div class="content-inner" id="contentInner"></div></div>
+        <footer class="site-footer"><span>DarkCode Studio</span><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></footer>
       </main>
       <aside class="rightbar">
         <div class="cats-label">Категории</div>
@@ -646,6 +711,7 @@ video,.player-shell video{filter:none!important}
     <button class="tab" type="button" data-tab="videos">Мои видео</button>
   </div>
   <div class="drawer-body" id="settingsBody"></div>
+  <div class="drawer-legal"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></div>
 </aside>
 
 <!-- EDIT VIDEO MODAL -->
@@ -728,8 +794,9 @@ video,.player-shell video{filter:none!important}
       <button class="icon-btn spotlight" type="button" data-close="playlistModal"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
-      <div class="playlist-picker" id="playlistPicker"></div>
-      <div class="pl-create-row"><input type="text" id="newPlaylistName" placeholder="Новый плейлист" maxlength="40"><button class="primary-btn" type="button" id="createPlaylistBtn">Создать</button></div>
+      <p class="hint" style="margin-bottom:12px">Отметьте один или несколько плейлистов — видео будет сохранено в выбранные.</p>
+      <div class="pl-checks" id="playlistPicker"></div>
+      <div class="pl-create-row"><input type="text" id="newPlaylistName" placeholder="Создать новый плейлист" maxlength="40"><button class="primary-btn" type="button" id="createPlaylistBtn">Создать</button></div>
     </div>
   </div>
 </div>
@@ -975,15 +1042,23 @@ const isStr = (v, max = 2000) => typeof v === 'string' && v.length <= max;
 let state = defaultState();
 const mediaCache = {}, pendingFiles = {};
 const ui = {
-  view:'feed', category:'all', query:'', subFilter:null, playlistId:null, watchId:null,
-  subsExpanded:false, notifOpen:false, pendingPlaylistVideo:null,
+  view:'feed', category:'all', categories:[], sortRecent:false,
+  query:'', subFilter:null, playlistId:null, playlistQueue:[], watchId:null,
+  subsExpanded:false, notifOpen:false, analyticsOpen:false, analyticsData:null,
+  pendingPlaylistVideo:null,
   upVideo:null, upCover:null, reattachId:null,
   authStep:'signin', authContext:'', settingsTab:'channel', editVideoId:null,
-  cropSrc:null, cropZoom:1, cropX:0, cropY:0, cropCallback:null
+  cropSrc:null, cropZoom:1, cropX:0, cropY:0, cropCallback:null,
+  cloudWarningShown:false
 };
+const VISITOR_KEY = 'dc_studio_visitor_id';
+function visitorId(){
+  try{ let id=sessionStorage.getItem(VISITOR_KEY); if(!id){ id=SecurityService.newNonce(); sessionStorage.setItem(VISITOR_KEY,id); } return id; }
+  catch(_){ return 'visitor'; }
+}
 
 /* ---------- Identity helpers ---------- */
-const nameKey = (v) => String(v || '').toLowerCase().replace(/\\s+/g,' ');
+const nameKey = (v) => String(v || '').toLowerCase().replace(/\s+/g,' ');
 const handleKey = (v) => String(v || '').trim().replace(/^@/,'').toLowerCase();
 
 /* ---------- Persistence ---------- */
@@ -1067,7 +1142,7 @@ async function cloudLoadFeed(){
     (allReactions||[]).forEach(r=>{const c=counts[r.video_id]||(counts[r.video_id]={like:0,dislike:0});if(r.type==='like')c.like++;else if(r.type==='dislike')c.dislike++;});
     cloud.forEach(v=>{v.likes=counts[v.id]?.like||0;v.dislikes=counts[v.id]?.dislike||0;});
     state.videos=cloud;
-    if(state.channel){ await cloudLoadSubscriptions(); await cloudLoadVideoReactions(); }
+    if(state.channel){ await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]); }
     render();
   }catch(e){ console.warn('Supabase feed:',e); cloudNotice('Не удалось загрузить облачную ленту: '+cloudError(e)); }
   finally{ cloudBusy=false; }
@@ -1137,6 +1212,117 @@ async function cloudLoadComments(videoId){
   rows.filter(x=>x.parent_id).forEach(x=>{const parent=roots.find(r=>r.id===x.parent_id);if(parent)parent.replies.push(mapCloudComment(x));});
   state.comments[videoId]=roots;
 }
+/* ---------- Cloud favorites, playlists & analytics ---------- */
+function cloudTableMissing(e){ return e?.code === 'PGRST205' || /Could not find the table/i.test(String(e?.message||'')); }
+function cloudSetupHint(kind){
+  if(ui.cloudWarningShown) return;
+  ui.cloudWarningShown=true;
+  toast('Облачная схема', `Для синхронизации «${kind}» выполните supabase_setup.sql в Supabase SQL Editor.`);
+}
+async function cloudLoadFavorites(){
+  if(!supabaseClient||!state.channel) return;
+  try{
+    const {data,error}=await supabaseClient.from('favorites').select('video_id').eq('channel_id',state.channel.userId);
+    if(error) throw error;
+    state.favorites=(data||[]).map(x=>x.video_id);
+  }catch(e){ if(!cloudTableMissing(e)) console.warn('cloudLoadFavorites:',e); else cloudSetupHint('Избранное'); }
+}
+async function cloudLoadPlaylists(){
+  if(!supabaseClient||!state.channel) return;
+  try{
+    const [{data:pls,error:e1},{data:items,error:e2}]=await Promise.all([
+      supabaseClient.from('playlists').select('*').eq('channel_id',state.channel.userId).order('created_at',{ascending:true}),
+      supabaseClient.from('playlist_items').select('playlist_id,video_id,position,added_at').order('position',{ascending:true}).order('added_at',{ascending:true})
+    ]);
+    if(e1) throw e1; if(e2) throw e2;
+    const ids=new Set((pls||[]).map(p=>p.id));
+    state.playlists=(pls||[]).map(p=>({
+      id:p.id, name:p.name, createdAt:p.created_at?Date.parse(p.created_at):Date.now(),
+      videoIds:(items||[]).filter(i=>i.playlist_id===p.id).map(i=>i.video_id),
+      positions:(items||[]).filter(i=>i.playlist_id===p.id).map(i=>({videoId:i.video_id,itemId:i.id,position:i.position}))
+    }));
+  }catch(e){ if(!cloudTableMissing(e)) console.warn('cloudLoadPlaylists:',e); else cloudSetupHint('Плейлисты'); }
+}
+async function cloudRecordEvent(eventType, videoId=null){
+  if(!supabaseClient) return;
+  try{
+    await supabaseClient.from('analytics_events').insert({
+      event_type:eventType, visitor_id:visitorId(), video_id:videoId||null,
+      channel_id:state.channel?.userId||null
+    });
+  }catch(e){ if(!cloudTableMissing(e)) console.warn('analytics event:',e); }
+}
+function sparklinePath(values){
+  const w=260,h=40,pad=3;
+  const max=Math.max(1,...values), min=0;
+  const pts=values.map((v,i)=>[pad+(values.length>1?i*(w-2*pad)/(values.length-1):(w-2*pad)/2), h-pad-(v-min)/(max-min)*(h-2*pad)]);
+  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=line+` L ${pts[pts.length-1][0].toFixed(1)} ${h} L ${pts[0][0].toFixed(1)} ${h} Z`;
+  return {line,area,pts,w,h};
+}
+function sparklineHTML(values, labels, metricId){
+  const {line,area,pts,w,h}=sparklinePath(values);
+  const gid='sg_'+metricId;
+  const dots=pts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="5" fill="transparent" class="ap-point" data-x="${p[0].toFixed(1)}" data-y="${p[1].toFixed(1)}" data-label="${esc(labels[i]||'')}" data-value="${esc(fmtNum(values[i]))}"/>`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-spark="${metricId}">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(255,255,255,.28)"/><stop offset="100%" stop-color="rgba(255,255,255,0)"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="rgba(255,255,255,.82)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>`;
+}
+function dayKey(ts){ const d=new Date(ts); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+async function cloudLoadAnalytics(force=false){
+  if(!supabaseClient) return;
+  if(!force && ui.analyticsData && Date.now()-ui.analyticsData.at<60000) return;
+  const days=14, today=new Date(); today.setHours(0,0,0,0);
+  const labels=[], visits=[], viewsSeries=[], channelsSeries=[], videosSeries=[];
+  for(let i=days-1;i>=0;i--){ const d=new Date(today); d.setDate(d.getDate()-i); labels.push(d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})); }
+  const visitMap=Object.fromEntries(labels.map(l=>[l,new Set()])), viewMap=Object.fromEntries(labels.map(l=>[l,0]));
+  const chMap=Object.fromEntries(labels.map(l=>[l,0])), vidMap=Object.fromEntries(labels.map(l=>[l,0]));
+  let accounts=0, videoCount=0, totalViews=0, visitsToday=0;
+  const todayLabel=labels[labels.length-1];
+  try{
+    const [{data:ev,error:e1},{data:ch,error:e2},{data:vd,error:e3}]=await Promise.all([
+      supabaseClient.from('analytics_events').select('event_type,visitor_id,created_at').gte('created_at',today.toISOString()).limit(5000),
+      supabaseClient.from('channels').select('id,created_at'),
+      supabaseClient.from('videos').select('id,views,created_at')
+    ]);
+    if(e1) throw e1; if(e2) throw e2; if(e3) throw e3;
+    (ev||[]).forEach(x=>{ const k=dayKey(x.created_at); if(visitMap[k]){ if(x.event_type==='visit') visitMap[k].add(x.visitor_id); else if(x.event_type==='view') viewMap[k]++; } });
+    (ch||[]).forEach(x=>{ accounts++; const k=dayKey(x.created_at); if(chMap[k]!==undefined) chMap[k]++; });
+    (vd||[]).forEach(x=>{ videoCount++; totalViews+=Number(x.views||0); const k=dayKey(x.created_at); if(vidMap[k]!==undefined) vidMap[k]++; });
+    visitsToday=visitMap[todayLabel]?.size||0;
+  }catch(e){ console.warn('cloudLoadAnalytics:',e); }
+  labels.forEach(l=>{ visits.push(visitMap[l]?.size||0); viewsSeries.push(viewMap[l]||0); channelsSeries.push(chMap[l]||0); videosSeries.push(vidMap[l]||0); });
+  ui.analyticsData={ at:Date.now(), visitsToday, accounts, videoCount, totalViews, labels, visits, viewsSeries, channelsSeries, videosSeries };
+  renderAnalyticsPanel();
+}
+function analyticsPillHTML(){
+  const d=ui.analyticsData;
+  const today=d?fmtNum(d.visitsToday):'—', accounts=d?fmtNum(d.accounts):'—', videos=d?fmtNum(d.videoCount):'—';
+  return `<div class="analytics-wrap" id="analyticsWrap">
+    <button class="analytics-pill spotlight" id="analyticsToggle" type="button" title="Аналитика платформы">
+      <span class="ap-item"><span class="ap-dot"></span>Сегодня <b>${today}</b></span>
+      <span class="ap-item">Каналы <b>${accounts}</b></span>
+      <span class="ap-item">Видео <b>${videos}</b></span>
+      <svg class="icon sm"><use href="#i-chevron"/></svg>
+    </button>
+  </div>`;
+}
+function renderAnalyticsPanel(){
+  if(!ui.analyticsOpen){ $('#analyticsPopover')?.remove(); return; }
+  let pop=$('#analyticsPopover');
+  if(!pop){ pop=document.createElement('div'); pop.id='analyticsPopover'; pop.className='analytics-popover'; document.body.appendChild(pop); }
+  const d=ui.analyticsData;
+  if(!d){ pop.innerHTML='<div class="ap-sub">Загрузка аналитики...</div>'; return; }
+  const cards=[
+    ['Посещения сегодня',fmtNum(d.visitsToday),'уникальных визитов за 24 ч',d.visits,'visits'],
+    ['Аккаунтов на платформе',fmtNum(d.accounts),'зарегистрированных каналов',d.channelsSeries,'accounts'],
+    ['Видео на платформе',fmtNum(d.videoCount),'опубликованных роликов',d.videosSeries,'videos'],
+    ['Просмотры за 14 дней',fmtNum(d.viewsSeries.reduce((a,b)=>a+b,0)),`всего просмотров: ${fmtNum(d.totalViews)}`,d.viewsSeries,'views']
+  ];
+  pop.innerHTML=`<div class="ap-head"><div><div class="ap-title">Аналитика платформы</div><div class="ap-sub">Реальные данные Supabase · 14 дней</div></div><span class="ap-sub">LIVE</span></div>
+    <div class="ap-grid">${cards.map(([label,val,hint,series,id])=>`<div class="ap-card"><div class="ap-label">${esc(label)}</div><div class="ap-value">${esc(val)}</div><div class="ap-hint">${esc(hint)}</div><div class="ap-chart">${sparklineHTML(series,d.labels,id)}</div></div>`).join('')}</div>`;
+}
+
 async function cloudSyncGoogle(payload){
   if(!supabaseClient) throw new Error('Supabase не настроен');
   // Шаг создания разрешён только после успешного ответа БД: канал действительно отсутствует.
@@ -1157,8 +1343,7 @@ async function cloudSyncGoogle(payload){
   state.auth = {signedIn:true,provider:'google',userId:row.id,googleSub:payload.sub,supabaseUid:state.auth.supabaseUid||'',email:row.email,
     googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',
     sessionNonce:state.auth.sessionNonce||uid()};
-  await cloudLoadSubscriptions();
-  await cloudLoadVideoReactions();
+  await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]);
   save(); closeModal('authModal'); render();
   await cloudLoadFeed(); cloudNotice('Канал синхронизирован с Supabase.');
   return true;
@@ -1180,7 +1365,7 @@ async function cloudRestoreSession(){
           state.auth={signedIn:true,provider:'google',userId:row.id,googleSub:row.google_sub||sub,
             supabaseUid:user.id,email:row.email||email,googleName:user.user_metadata?.full_name||row.name,
             googlePicture:user.user_metadata?.avatar_url||row.avatar_url||'',sessionNonce:''};
-          await cloudLoadSubscriptions(); await cloudLoadVideoReactions();
+          await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]);
         }else{
           state.channel=null;
           state.auth={signedIn:true,provider:'google',userId:'google:'+sub,googleSub:sub,
@@ -1381,6 +1566,7 @@ function renderAuthModal(){
         if (!res.ok) throw new Error(res.error || 'Не удалось создать канал');
         closeModal('authModal'); render();
         toast('Канал создан', `${res.channel.name} · @${res.channel.handle}`);
+        await Promise.all([cloudLoadFavorites(),cloudLoadPlaylists()]);
         await cloudLoadFeed();
       }catch(e){ showAuthError('Supabase: '+cloudError(e)); btn.disabled=false; btn.textContent='Создать канал'; }
     });
@@ -1426,7 +1612,8 @@ function contextLabel(){
   if (ui.view==='channel') return 'Мой канал';
   if (ui.subFilter) return ui.subFilter;
   if (ui.query.trim()) return 'Поиск';
-  return ui.category==='all' ? 'Лента' : (ui.category==='recent' ? 'Недавно' : ui.category);
+  if (ui.sortRecent) return 'Недавно';
+  return ui.categories.length ? ui.categories.join(' + ') : 'Лента';
 }
 function getVisibleVideos(){
   let list = state.videos.slice();
@@ -1435,8 +1622,8 @@ function getVisibleVideos(){
   else if (ui.view==='channel') list = list.filter(v=>state.channel && v.author===state.channel.name);
   else if (ui.view==='playlistDetail') list = list.filter(v=>(state.playlists.find(p=>p.id===ui.playlistId)?.videoIds||[]).includes(v.id));
   if (ui.subFilter) list = list.filter(v=>v.author===ui.subFilter);
-  if (ui.category==='recent') list.sort((a,b)=>b.createdAt-a.createdAt);
-  else if (ui.category!=='all') list = list.filter(v=>v.category===ui.category);
+  if (ui.sortRecent) list.sort((a,b)=>b.createdAt-a.createdAt);
+  else if (ui.categories.length) list = list.filter(v=>ui.categories.includes(v.category));
   const q = ui.query.trim().toLowerCase();
   if (q) list = list.filter(v=>[v.title,v.description,v.author,v.category].some(s=>String(s||'').toLowerCase().includes(q)));
   return list;
@@ -1445,12 +1632,14 @@ function getVisibleVideos(){
 /* ---------- Render shell ---------- */
 function renderTopbar(){
   const right = $('#topbarRight');
+  const ap = supabaseClient ? analyticsPillHTML() : '';
   if (!isReady()){
-    right.innerHTML = `<button class="auth-cta" id="authCta" type="button"><svg class="icon sm"><use href="#i-user"/></svg> Войти / Создать канал</button>`;
+    right.innerHTML = ap + `<button class="auth-cta" id="authCta" type="button"><svg class="icon sm"><use href="#i-user"/></svg> Войти / Создать канал</button>`;
+    renderAnalyticsPanel();
     return;
   }
   const last = lastMyVideo(), unread = state.notifications.filter(n=>!n.read).length;
-  right.innerHTML = `
+  right.innerHTML = ap + `
     ${last ? `<div class="analytics" id="analytics" title="Последнее загруженное видео: ${esc(last.title)}">
       <div class="analytics-top"><span class="analytics-label">Последнее видео</span><span class="analytics-tag">${esc(last.category)}</span></div>
       <div class="analytics-body">
@@ -1470,6 +1659,7 @@ function renderTopbar(){
       </div>
     </div>
     <button class="channel-avatar-btn spotlight" id="myChannelBtn" type="button" title="Мой канал"><img src="${esc(state.channel.avatar)}" alt="Аватар канала" data-name="${esc(state.channel.name)}" referrerpolicy="no-referrer"></button>`;
+  renderAnalyticsPanel();
 }
 function renderShell(){
   renderTopbar();
@@ -1496,13 +1686,20 @@ function renderShell(){
   $('#histCount').textContent = state.history.length || '';
   $('#plCount').textContent = state.playlists.length || '';
   $('#topbarContext').innerHTML = `<span class="ctx-dot"></span><span>${esc(contextLabel())}</span>`;
-  $$('#catNav .cat-btn').forEach(b=>b.classList.toggle('active', ui.category===b.dataset.cat));
+  $$('#catNav .cat-btn').forEach(b=>{
+    const cat=b.dataset.cat;
+    const active = cat==='all' ? (!ui.categories.length && !ui.sortRecent)
+                 : cat==='recent' ? ui.sortRecent : ui.categories.includes(cat);
+    b.classList.toggle('active', active);
+  });
   requestAnimationFrame(updateCatIndicator);
 }
 function updateCatIndicator(){
-  const a = $('#catNav .cat-btn.active'), ind = $('#catIndicator');
-  if (!a || !ind) return;
-  ind.style.transform = `translateY(${a.offsetTop}px)`; ind.style.height = a.offsetHeight+'px';
+  const ind = $('#catIndicator'); if(!ind) return;
+  const active = $$('#catNav .cat-btn.active');
+  if (active.length!==1){ ind.hidden=true; return; }
+  ind.hidden=false;
+  ind.style.transform = `translateY(${active[0].offsetTop}px)`; ind.style.height = active[0].offsetHeight+'px';
 }
 
 /* ---------- Render content ---------- */
@@ -1529,6 +1726,7 @@ function renderContent(){
   const box = $('#contentInner');
   if (ui.view==='watch'){ box.innerHTML = renderWatch(); initWatchPlayer(); return; }
   if (ui.view==='playlists'){ box.innerHTML = renderPlaylistsPage(); return; }
+  if (ui.view==='playlistDetail'){ box.innerHTML = renderPlaylistDetail(); return; }
   if (ui.view==='channel'){ box.innerHTML = renderChannelPage(); return; }
 
   let eyebrow='Рекомендации', title='Лента';
@@ -1536,14 +1734,17 @@ function renderContent(){
   else if (ui.view==='history'){ eyebrow='Библиотека'; title='История просмотров'; }
   else if (ui.view==='playlistDetail'){ const pl=state.playlists.find(p=>p.id===ui.playlistId); eyebrow='Плейлист'; title=pl?pl.name:'Плейлист'; }
   else if (ui.subFilter){ eyebrow='Подписка'; title=ui.subFilter; }
-  if (ui.category==='recent') title+=' · Недавно'; else if (ui.category!=='all') title+=' · '+ui.category;
+  if (ui.sortRecent) title+=' · Недавно';
   if (ui.query.trim()) title = `Поиск: «${ui.query.trim()}»`;
   const list = getVisibleVideos();
-  const actions = (ui.view==='feed' && !ui.subFilter && isReady()) ? `<button class="ghost-btn sm" type="button" data-action="upload"><svg class="icon sm"><use href="#i-plus"/></svg> Загрузить видео</button>` : (ui.subFilter?`<button class="ghost-btn sm" type="button" data-action="clear-sub">Все каналы</button>`:'');
+  const chips = ui.categories.length ? `<div class="cat-tags">${ui.categories.map(c=>
+    `<button class="cat-chip" type="button" data-remove-cat="${esc(c)}" title="Снять фильтр ${esc(c)}">${esc(c)}<span class="chip-x">×</span></button>`).join('')}</div>` : '';
+  const uploadBtn = (ui.view==='feed' && !ui.subFilter && isReady()) ? `<button class="ghost-btn sm" type="button" data-action="upload"><svg class="icon sm"><use href="#i-plus"/></svg> Загрузить видео</button>` : (ui.subFilter?`<button class="ghost-btn sm" type="button" data-action="clear-sub">Все каналы</button>`:'');
+  const actions = chips + uploadBtn;
 
   if (!state.videos.length && ui.view==='feed' && !ui.query.trim()){
     const ready = isReady();
-    box.innerHTML = sectionHead(eyebrow,title) + emptyCompact('code',
+    box.innerHTML = sectionHead(eyebrow,title,chips) + emptyCompact('code',
       ready ? 'Лента пока пуста' : 'Добро пожаловать в DarkCode Studio',
       ready ? 'Загрузите первое видео с компьютера или добавьте демо-ролик для проверки вёрстки.'
             : 'Войдите через Gmail и создайте канал, чтобы публиковать видео и собирать свою ленту.',
@@ -1560,12 +1761,36 @@ function renderContent(){
   box.innerHTML = sectionHead(eyebrow,title,actions) + gridHTML(list);
 }
 function renderPlaylistsPage(){
-  const cards = state.playlists.map(p=>`<button class="pl-card spotlight" type="button" data-playlist="${esc(p.id)}">
-    <span class="pl-eyebrow">${String(p.videoIds.length).padStart(2,'0')} ВИДЕО</span><strong>${esc(p.name)}</strong>
-    <small>${new Date(p.createdAt).toLocaleDateString('ru-RU')}</small></button>`).join('');
+  const cards = state.playlists.map(p=>`<div class="pl-card spotlight">
+    <button type="button" data-playlist="${esc(p.id)}" style="text-align:left;display:flex;flex-direction:column;gap:8px;width:100%">
+      <span class="pl-eyebrow">${String(p.videoIds.length).padStart(2,'0')} ВИДЕО</span><strong>${esc(p.name)}</strong>
+      <small>${new Date(p.createdAt).toLocaleDateString('ru-RU')}</small></button>
+    <div style="display:flex;gap:6px;margin-top:6px">
+      <button class="ghost-btn sm" type="button" data-rename-playlist="${esc(p.id)}">Переименовать</button>
+      <button class="ghost-btn sm" type="button" data-delete-playlist="${esc(p.id)}">Удалить</button>
+    </div></div>`).join('');
   return sectionHead('Библиотека','Плейлисты',
       isReady()?`<button class="ghost-btn sm" type="button" data-action="new-playlist"><svg class="icon sm"><use href="#i-plus"/></svg> Новый плейлист</button>`:'') +
     (cards ? `<div class="collection-grid">${cards}</div>` : emptyCompact('list','Плейлистов пока нет','Откройте видео и нажмите «В плейлист», чтобы собрать подборку.'));
+}
+function renderPlaylistDetail(){
+  const pl=state.playlists.find(p=>p.id===ui.playlistId);
+  if(!pl) return emptyCompact('list','Плейлист не найден','Возможно, он был удалён.',`<button class="ghost-btn" type="button" data-action="back-to-playlists">К плейлистам</button>`);
+  const rows=pl.videoIds.map((vid,i)=>state.videos.find(v=>v.id===vid)).filter(Boolean).map((v,i)=>`
+    <div class="pl-video-row">
+      <img src="${esc(v.cover||makeCover(v.title,1))}" alt="" data-open="${esc(v.id)}">
+      <div class="pl-video-info"><strong data-open="${esc(v.id)}">${esc(v.title)}</strong><span>${String(i+1).padStart(2,'0')} · ${esc(v.author)} · ${esc(v.duration||'00:00')}</span></div>
+      <div class="pl-video-actions">
+        <button class="icon-btn spotlight" type="button" data-pl-move="${esc(pl.id)}" data-video="${esc(v.id)}" data-dir="-1" title="Выше">↑</button>
+        <button class="icon-btn spotlight" type="button" data-pl-move="${esc(pl.id)}" data-video="${esc(v.id)}" data-dir="1" title="Ниже">↓</button>
+        <button class="icon-btn spotlight" type="button" data-pl-remove="${esc(pl.id)}" data-video="${esc(v.id)}" title="Убрать из плейлиста"><svg class="icon sm"><use href="#i-close"/></svg></button>
+      </div></div>`).join('');
+  return sectionHead('Плейлист',pl.name,`<button class="ghost-btn sm" type="button" data-action="back-to-playlists">Все плейлисты</button>`) + `
+    <div class="pl-detail-actions">
+      <button class="primary-btn" type="button" data-play-playlist="${esc(pl.id)}" ${pl.videoIds.length?'':'disabled'}><svg class="icon sm"><use href="#i-play"/></svg> Воспроизвести все</button>
+      <button class="ghost-btn sm" type="button" data-rename-playlist="${esc(pl.id)}">Переименовать</button>
+      <button class="ghost-btn sm" type="button" data-delete-playlist="${esc(pl.id)}">Удалить плейлист</button>
+    </div>` + (rows || `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-list"/></svg></div><div class="empty-inline-text"><strong>Плейлист пуст</strong><span>Откройте видео и нажмите «В плейлист»</span></div></div>`);
 }
 function renderChannelPage(){
   if (!requireAuth('перейти на страницу канала')) return;
@@ -1580,7 +1805,7 @@ function renderChannelPage(){
         <div class="channel-handle">@${esc(c.handle)} · ${new Date(c.createdAt).toLocaleDateString('ru-RU')}</div>
         ${c.description?`<div class="channel-desc">${esc(c.description)}</div>`:''}
         <div class="channel-stats"><span><b>${mySubscribers()}</b> подписчиков</span><span><b>${own.length}</b> видео</span><span><b>${fmtNum(totalViews)}</b> просмотров</span></div>
-        <div class="email-chip"><svg class="icon xs"><use href="#i-check"/></svg> ${esc(state.auth.email)}</div>
+        ${(state.channel.userId===state.auth.userId || c.showEmail) && state.auth.email ? `<div class="email-chip"><svg class="icon xs"><use href="#i-check"/></svg> ${esc(state.auth.email)}</div>` : ''}
       </div>
       <div class="channel-head-actions">
         <button class="ghost-btn sm" type="button" data-action="settings-channel"><svg class="icon sm"><use href="#i-settings"/></svg> Настроить канал</button>
@@ -1690,7 +1915,17 @@ function initWatchPlayer(){
   const total=()=>video?(isFinite(video.duration)&&video.duration>0?video.duration:60):(parseDur(v.duration)||60);
   const playing=()=>video?!video.paused:sim.playing;
   const updateUi=(cur)=>{ const d=total(); seek.value=(cur/d)*100; timeEl.textContent=`${fmtTime(cur)} / ${fmtDuration(d)}`; shell.classList.toggle('paused',!playing()); setIcon(playBtn,playing()?'pause':'play'); };
-  const nextVideo=()=>{ const r=state.videos.filter(x=>x.id!==v.id); if(state.settings.autoplayNext && r.length){ toast('Автовоспроизведение',r[0].title); openVideo(r[0].id); } };
+  const nextVideo=()=>{
+    if(!state.settings.autoplayNext) return;
+    let next=null;
+    if(ui.playlistQueue.length){
+      const pos=ui.playlistQueue.indexOf(v.id);
+      const nid=ui.playlistQueue[pos+1];
+      next=nid?state.videos.find(x=>x.id===nid):null;
+    }
+    if(!next) next=state.videos.find(x=>x.id!==v.id);
+    if(next){ toast('Автовоспроизведение',next.title); openVideo(next.id); }
+  };
   if(video){
     ['loadedmetadata','timeupdate','play','pause','ended'].forEach(ev=>video.addEventListener(ev,()=>updateUi(video.currentTime||0)));
     video.addEventListener('ended', nextVideo);
@@ -1802,7 +2037,7 @@ const DataService = {
     state.auth.userId=data.id; state.auth.signedIn=true; state.auth.provider='google';
     save(); return {ok:true,channel:state.channel,handle:state.channel.handle};
   },
-  async updateChannel(name,handle,description){
+  async updateChannel(name,handle,description,showEmail){
     if(!supabaseClient||!state.channel) return {ok:false,error:'Канал не найден'};
     const cleanName=sanitizeText(name,40),hv=SecurityService.validateHandle(handle);
     if(cleanName.length<2) return {ok:false,error:'Название канала: от 2 до 40 символов'};
@@ -1810,7 +2045,8 @@ const DataService = {
     const check=await cloudCheckChannelIdentity(cleanName,hv.handle,state.channel.userId);
     if(!check.ok) return check;
     const {data,error}=await supabaseClient.from('channels').update({
-      name:cleanName,handle:hv.handle,description:sanitizeText(description,240)
+      name:cleanName,handle:hv.handle,description:sanitizeText(description,240),
+      show_email: typeof showEmail === 'boolean' ? showEmail : !!state.channel.showEmail
     }).eq('id',state.channel.userId).select('*').single();
     if(error) throw error;
     state.channel=mapCloudChannel(data); save(); return {ok:true};
@@ -1932,13 +2168,124 @@ const DataService = {
   },
   async toggleFavorite(videoId){
     if(!isReady()) return {ok:false,auth:true};
-    const type=state.reactions['favorite:'+videoId];
-    if(type){
-      delete state.reactions['favorite:'+videoId];
-      return {ok:true,added:false};
+    const has=state.favorites.includes(videoId);
+    /* Оптимистичное обновление интерфейса: кнопка реагирует мгновенно */
+    state.favorites = has ? state.favorites.filter(x=>x!==videoId) : [videoId,...state.favorites];
+    if(supabaseClient){
+      try{
+        if(has){
+          const {error}=await supabaseClient.from('favorites').delete()
+            .eq('channel_id',state.channel.userId).eq('video_id',videoId);
+          if(error) throw error;
+        }else{
+          const {error}=await supabaseClient.from('favorites').upsert({
+            channel_id:state.channel.userId,video_id:videoId
+          },{onConflict:'channel_id,video_id'});
+          if(error) throw error;
+        }
+      }catch(e){
+        /* Откат при ошибке БД; при отсутствии таблицы — понятная подсказка вместо падения */
+        state.favorites = has ? [videoId,...state.favorites] : state.favorites.filter(x=>x!==videoId);
+        if(cloudTableMissing(e)) cloudSetupHint('Избранное');
+        return {ok:false,error:cloudError(e)};
+      }
     }
-    state.reactions['favorite:'+videoId]='favorite';
-    return {ok:true,added:true};
+    save(); return {ok:true,added:!has};
+  },
+  async createPlaylist(name,addVideoId=''){
+    if(!isReady()) return {ok:false,auth:true};
+    if(!SecurityService.rateLimit('playlist_write',400,30,60000)) return {ok:false,error:'Слишком много действий с плейлистами'};
+    const clean=sanitizeText(name,40); if(!clean) return {ok:false,error:'Введите название плейлиста'};
+    let row={id:uid(),name:clean,createdAt:Date.now(),videoIds:[],positions:[]};
+    if(supabaseClient){
+      try{
+        const {data,error}=await supabaseClient.from('playlists')
+          .insert({channel_id:state.channel.userId,name:clean}).select('*').single();
+        if(error) throw error;
+        row={id:data.id,name:data.name,createdAt:data.created_at?Date.parse(data.created_at):Date.now(),videoIds:[],positions:[]};
+      }catch(e){
+        if(cloudTableMissing(e)) cloudSetupHint('Плейлисты');
+        return {ok:false,error:cloudError(e)};
+      }
+    }
+    state.playlists.push(row);
+    if(addVideoId) await this.addVideoToPlaylists(addVideoId,[row.id]);
+    save(); return {ok:true,playlist:row};
+  },
+  async renamePlaylist(id,name){
+    if(!isReady()) return {ok:false,auth:true};
+    const clean=sanitizeText(name,40); if(!clean) return {ok:false,error:'Введите название'};
+    const pl=state.playlists.find(p=>p.id===id);
+    if(!pl) return {ok:false,error:'Плейлист не найден'};
+    const old=pl.name; pl.name=clean;
+    if(supabaseClient){
+      try{
+        const {error}=await supabaseClient.from('playlists').update({name:clean}).eq('id',id).eq('channel_id',state.channel.userId);
+        if(error) throw error;
+      }catch(e){ pl.name=old; if(cloudTableMissing(e)) cloudSetupHint('Плейлисты'); return {ok:false,error:cloudError(e)}; }
+    }
+    save(); return {ok:true};
+  },
+  async deletePlaylist(id){
+    if(!isReady()) return {ok:false,auth:true};
+    const backup=state.playlists.find(p=>p.id===id);
+    state.playlists=state.playlists.filter(p=>p.id!==id);
+    if(ui.playlistId===id){ ui.playlistId=null; ui.view='playlists'; }
+    if(supabaseClient){
+      try{
+        const {error}=await supabaseClient.from('playlists').delete().eq('id',id).eq('channel_id',state.channel.userId);
+        if(error) throw error;
+      }catch(e){ if(backup) state.playlists.push(backup); if(cloudTableMissing(e)) cloudSetupHint('Плейлисты'); return {ok:false,error:cloudError(e)}; }
+    }
+    save(); return {ok:true};
+  },
+  async addVideoToPlaylists(videoId, playlistIds){
+    if(!isReady()) return {ok:false,auth:true};
+    for(const id of playlistIds){
+      const pl=state.playlists.find(p=>p.id===id); if(!pl) continue;
+      if(pl.videoIds.includes(videoId)) continue;
+      const pos=pl.videoIds.length;
+      if(!pl.videoIds.includes(videoId)) pl.videoIds.push(videoId);
+      if(supabaseClient){
+        try{
+          const {error}=await supabaseClient.from('playlist_items').upsert({
+            playlist_id:id,video_id:videoId,position:pos
+          },{onConflict:'playlist_id,video_id'});
+          if(error) throw error;
+        }catch(e){ pl.videoIds=pl.videoIds.filter(x=>x!==videoId); if(cloudTableMissing(e)) cloudSetupHint('Плейлисты'); return {ok:false,error:cloudError(e)}; }
+      }
+    }
+    save(); return {ok:true};
+  },
+  async removeVideoFromPlaylist(playlistId,videoId){
+    if(!isReady()) return {ok:false,auth:true};
+    const pl=state.playlists.find(p=>p.id===playlistId); if(!pl) return {ok:false,error:'Плейлист не найден'};
+    const pos=pl.videoIds.indexOf(videoId); if(pos<0) return {ok:true};
+    pl.videoIds=pl.videoIds.filter(x=>x!==videoId);
+    if(supabaseClient){
+      try{
+        const {error}=await supabaseClient.from('playlist_items').delete().eq('playlist_id',playlistId).eq('video_id',videoId);
+        if(error) throw error;
+      }catch(e){ pl.videoIds.splice(pos,0,videoId); if(cloudTableMissing(e)) cloudSetupHint('Плейлисты'); return {ok:false,error:cloudError(e)}; }
+    }
+    save(); return {ok:true};
+  },
+  async movePlaylistVideo(playlistId,videoId,dir){
+    if(!isReady()) return {ok:false,auth:true};
+    const pl=state.playlists.find(p=>p.id===playlistId); if(!pl) return {ok:false,error:'Плейлист не найден'};
+    const idx=pl.videoIds.indexOf(videoId), to=idx+dir;
+    if(idx<0||to<0||to>=pl.videoIds.length) return {ok:true};
+    const before=pl.videoIds.slice();
+    [pl.videoIds[idx],pl.videoIds[to]]=[pl.videoIds[to],pl.videoIds[idx]];
+    if(supabaseClient){
+      try{
+        const updates=pl.videoIds.map((vid,i)=>supabaseClient.from('playlist_items')
+          .update({position:i}).eq('playlist_id',playlistId).eq('video_id',vid));
+        const results=await Promise.all(updates);
+        const err=results.find(r=>r.error)?.error; if(err) throw err;
+      }catch(e){ pl.videoIds=before; if(cloudTableMissing(e)) cloudSetupHint('Плейлисты'); return {ok:false,error:cloudError(e)}; }
+    }
+    save(); return {ok:true};
   }
 };
 
@@ -1952,7 +2299,7 @@ function setView(view, opts={}){
 }
 function openVideo(id){
   const v=state.videos.find(x=>x.id===id); if(!v) return;
-  if(supabaseClient && v.cloud) cloudIncrementViews(v.id).catch(e=>console.warn(e));
+  if(supabaseClient && v.cloud){ cloudIncrementViews(v.id).catch(e=>console.warn(e)); cloudRecordEvent('view',v.id); }
   else v.views=(v.views||0)+1;
   state.history=[id,...state.history.filter(x=>x!==id)].slice(0,100);
   ui.watchId=id; ui.view='watch'; setHash(id); save(); render(); $('#contentScroll').scrollTop=0;
@@ -2096,14 +2443,32 @@ async function addDemoVideo(){
 function openPlaylistModal(id){ if(!requireAuth('добавлять видео в плейлисты')) return; ui.pendingPlaylistVideo=id; renderPlaylistPicker(); $('#playlistModal').hidden=false; }
 function renderPlaylistPicker(){
   const vid=ui.pendingPlaylistVideo;
-  $('#playlistPicker').innerHTML=state.playlists.length?state.playlists.map(p=>`<button class="pl-item spotlight" type="button" data-toggle-pl="${esc(p.id)}"><strong>${esc(p.name)}</strong><span>${p.videoIds.includes(vid)?'Добавлено':p.videoIds.length+' видео'}</span></button>`).join(''):'<div class="empty-comment" style="padding:10px 0">Плейлистов пока нет — создайте ниже</div>';
+  $('#playlistPicker').innerHTML=state.playlists.length?state.playlists.map(p=>`<div class="pl-check">
+    <label><input type="checkbox" data-pl-check="${esc(p.id)}" ${p.videoIds.includes(vid)?'checked':''}> ${esc(p.name)}</label>
+    <span class="pl-count">${p.videoIds.length} видео</span></div>`).join(''):'<div class="empty-comment" style="padding:10px 0">Плейлистов пока нет — создайте ниже</div>';
 }
-function createPlaylist(name,addVideoId){
+async function createPlaylist(name,addVideoId){
   if(!requireAuth('создавать плейлисты')) return;
-  const clean=String(name||'').trim(); if(!clean){ toast('Плейлист','Введите название'); return; }
-  state.playlists.push({id:uid(),name:clean,videoIds:addVideoId?[addVideoId]:[],createdAt:Date.now()});
-  save(); renderShell(); if(!$('#playlistModal').hidden) renderPlaylistPicker(); else renderContent();
-  toast('Плейлист',`«${clean}» создан`);
+  let res; try{ res=await DataService.createPlaylist(name,addVideoId); }catch(e){ toast('Supabase',cloudError(e)); return; }
+  if(!res.ok){ toast('Плейлист',res.error||'Не удалось создать'); return; }
+  renderShell(); if(!$('#playlistModal').hidden) renderPlaylistPicker(); else renderContent();
+  toast('Плейлист',`«${res.playlist.name}» создан`);
+}
+async function renamePlaylistPrompt(id){
+  if(!requireAuth('переименовывать плейлисты')) return;
+  const pl=state.playlists.find(p=>p.id===id); if(!pl) return;
+  const name=prompt('Новое название плейлиста:',pl.name);
+  if(name===null) return;
+  let res; try{ res=await DataService.renamePlaylist(id,name); }catch(e){ toast('Supabase',cloudError(e)); return; }
+  if(!res.ok){ toast('Плейлист',res.error||'Не удалось переименовать'); return; }
+  render(); toast('Плейлист','Название обновлено');
+}
+async function deletePlaylistAction(id){
+  if(!requireAuth('удалять плейлисты')) return;
+  if(!confirm('Удалить плейлист? Видео останутся на канале.')) return;
+  let res; try{ res=await DataService.deletePlaylist(id); }catch(e){ toast('Supabase',cloudError(e)); return; }
+  if(!res.ok){ toast('Плейлист',res.error||'Не удалось удалить'); return; }
+  render(); toast('Плейлист','Удален');
 }
 
 /* ---------- Settings studio ---------- */
@@ -2136,6 +2501,8 @@ function renderSettings(){
         <div class="field"><label for="editChHandle">@handle</label><input type="text" id="editChHandle" maxlength="24" value="@${esc(c.handle)}"></div>
         <div class="field"><label for="editChDesc">Описание</label><textarea id="editChDesc" maxlength="240" placeholder="Расскажите о канале">${esc(c.description||'')}</textarea></div>
         <div class="field"><label>Привязанная почта Gmail</label><input type="text" value="${esc(state.auth.email)}" disabled style="color:var(--dim)"></div>
+        <label class="switch-row"><span class="switch-copy"><strong>Показывать почту на публичном канале</strong><small>По умолчанию скрыта от посторонних</small></span>
+          <input type="checkbox" id="editShowEmail" class="switch-input" ${c.showEmail?'checked':''}><span class="switch"></span></label>
         <div id="chSaveError" class="form-error" hidden></div>
         <button class="primary-btn" type="button" id="chSaveBtn" style="width:100%">Сохранить канал</button>
       </section>
@@ -2167,7 +2534,7 @@ function renderSettings(){
     $('#chSaveBtn').addEventListener('click',async()=>{
       const btn=$('#chSaveBtn'); btn.disabled=true;
       try{
-        const res=await DataService.updateChannel($('#editChName').value,$('#editChHandle').value,$('#editChDesc').value);
+        const res=await DataService.updateChannel($('#editChName').value,$('#editChHandle').value,$('#editChDesc').value,$('#editShowEmail')?.checked);
         const err=$('#chSaveError'); err.textContent=res.error||''; err.hidden=res.ok;
         if(!res.ok){ toast('Канал',res.error||'Не удалось сохранить'); return; }
         render(); renderSettings(); toast('Канал','Изменения сохранены');
@@ -2299,8 +2666,21 @@ function applyCropTransform(){
 
 /* ---------- Delegated content events ---------- */
 $('#contentInner').addEventListener('click',async e=>{
+  const rmCat=e.target.closest('[data-remove-cat]');
+  if(rmCat){ ui.categories=ui.categories.filter(x=>x!==rmCat.dataset.removeCat); render(); return; }
   const open=e.target.closest('[data-open]'); if(open){ openVideo(open.dataset.open); return; }
   const pl=e.target.closest('[data-playlist]'); if(pl){ ui.playlistId=pl.dataset.playlist; setView('playlistDetail'); return; }
+  const playPl=e.target.closest('[data-play-playlist]');
+  if(playPl){ const p=state.playlists.find(x=>x.id===playPl.dataset.playPlaylist);
+    if(p?.videoIds.length){ ui.playlistQueue=p.videoIds.slice(); openVideo(p.videoIds[0]); } return; }
+  const mv=e.target.closest('[data-pl-move]');
+  if(mv){ let res; try{ res=await DataService.movePlaylistVideo(mv.dataset.plMove,mv.dataset.video,Number(mv.dataset.dir)); }catch(err){ toast('Supabase',cloudError(err)); return; }
+    if(!res.ok){ toast('Плейлист',res.error||'Не удалось изменить порядок'); return; } render(); return; }
+  const rmv=e.target.closest('[data-pl-remove]');
+  if(rmv){ let res; try{ res=await DataService.removeVideoFromPlaylist(rmv.dataset.plRemove,rmv.dataset.video); }catch(err){ toast('Supabase',cloudError(err)); return; }
+    if(!res.ok){ toast('Плейлист',res.error||'Не удалось удалить видео'); return; } render(); return; }
+  const rpl=e.target.closest('[data-rename-playlist]'); if(rpl){ await renamePlaylistPrompt(rpl.dataset.renamePlaylist); return; }
+  const dpl=e.target.closest('[data-delete-playlist]'); if(dpl){ await deletePlaylistAction(dpl.dataset.deletePlaylist); return; }
   const del=e.target.closest('[data-del-comment]');
   if(del && ui.watchId){
     if(!requireAuth('удалять комментарии')) return;
@@ -2343,12 +2723,13 @@ $('#contentInner').addEventListener('click',async e=>{
     case 'upload': openUploadModal(); break;
     case 'demo': addDemoVideo(); break;
     case 'back': setView('feed'); break;
+    case 'back-to-playlists': setView('playlists'); break;
     case 'open-author': {
       if(!v) break;
       if(state.channel && v.ownerId===state.channel.userId){ setView('channel'); break; }
       ui.subFilter=v.author; ui.category='all'; setView('feed'); break; }
     case 'settings-channel': openSettings('channel'); break;
-    case 'reset-filters': ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; ui.category='all'; ui.subFilter=null; render(); break;
+    case 'reset-filters': ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; ui.categories=[]; ui.sortRecent=false; ui.category='all'; ui.subFilter=null; render(); break;
     case 'clear-sub': ui.subFilter=null; render(); break;
     case 'new-playlist': createPlaylist('Плейлист '+(state.playlists.length+1),null); break;
     case 'send-comment': sendComment(ui.watchId); break;
@@ -2375,6 +2756,10 @@ $('#contentInner').addEventListener('click',async e=>{
 
 /* ---------- Topbar dynamic events ---------- */
 $('#topbarRight').addEventListener('click',e=>{
+  if(e.target.closest('#analyticsToggle')){
+    e.stopPropagation(); ui.analyticsOpen=!ui.analyticsOpen; renderTopbar();
+    if(ui.analyticsOpen) cloudLoadAnalytics(true); return;
+  }
   if(e.target.closest('#authCta')){ requireAuth('продолжить'); return; }
   if(e.target.closest('#topUploadBtn')){ openUploadModal(); return; }
   if(e.target.closest('#myChannelBtn')){ if(requireAuth('открыть «Мой канал»')) setView('channel'); return; }
@@ -2383,14 +2768,35 @@ $('#topbarRight').addEventListener('click',e=>{
     if(ui.notifOpen){ state.notifications.forEach(n=>n.read=true); save(); } return; }
   if(e.target.closest('#notifClear')){ state.notifications.forEach(n=>n.read=true); save(); renderTopbar(); }
 });
+$('#topbarRight').addEventListener('mousemove',e=>{
+  const pt=e.target.closest('.ap-point'); if(!pt) return;
+  const chart=pt.closest('.ap-chart'); if(!chart) return;
+  let tip=chart.querySelector('.ap-tooltip');
+  if(!tip){ tip=document.createElement('div'); tip.className='ap-tooltip'; chart.appendChild(tip); }
+  const rect=chart.getBoundingClientRect(), svg=chart.querySelector('svg');
+  const x=Number(pt.dataset.x)/Number(svg.getAttribute('viewBox').split(' ')[2])*rect.width;
+  const y=Number(pt.dataset.y)/Number(svg.getAttribute('viewBox').split(' ')[3])*rect.height;
+  tip.textContent=`${pt.dataset.label}: ${pt.dataset.value}`;
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+});
+$('#topbarRight').addEventListener('mouseleave',()=>{ $$('.ap-tooltip').forEach(t=>t.remove()); });
 $('#userNav').addEventListener('click',e=>{ const b=e.target.closest('[data-view]'); if(b) setView(b.dataset.view); });
-$('.brand').addEventListener('click',()=>{ ui.category='all'; setView('feed',{resetSub:true}); });
-$('.brand').addEventListener('keydown',e=>{ if(e.key==='Enter'){ ui.category='all'; setView('feed',{resetSub:true}); } });
-$('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-sub]'); if(!b) return; ui.subFilter=b.dataset.sub; ui.category='all'; setView('feed',{keepFilters:true}); });
+$('.brand').addEventListener('click',()=>{ ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{resetSub:true}); });
+$('.brand').addEventListener('keydown',e=>{ if(e.key==='Enter'){ ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{resetSub:true}); } });
+$('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-sub]'); if(!b) return; ui.subFilter=b.dataset.sub; ui.category='all'; ui.categories=[]; ui.sortRecent=false; setView('feed',{keepFilters:true}); });
 $('#subsToggle').addEventListener('click',()=>{ ui.subsExpanded=!ui.subsExpanded; renderShell(); });
-$('#catNav').addEventListener('click',e=>{ const b=e.target.closest('[data-cat]'); if(!b) return; ui.category=b.dataset.cat;
-  if(ui.category==='all'){ ui.view='feed'; ui.subFilter=null; ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
-  if(['watch','playlists','playlistDetail','channel'].includes(ui.view)) ui.view='feed'; render(); });
+$('#catNav').addEventListener('click',e=>{
+  const b=e.target.closest('[data-cat]'); if(!b) return;
+  const cat=b.dataset.cat;
+  if(cat==='all'){ ui.categories=[]; ui.sortRecent=false; ui.view='feed'; ui.subFilter=null; ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
+  else if(cat==='recent'){ ui.sortRecent=!ui.sortRecent; }
+  else{
+    ui.sortRecent=false;
+    ui.categories = ui.categories.includes(cat) ? ui.categories.filter(x=>x!==cat) : [...ui.categories,cat];
+  }
+  if(['watch','playlists','playlistDetail','channel'].includes(ui.view)) ui.view='feed';
+  render();
+});
 
 $('#searchForm').addEventListener('submit',e=>e.preventDefault());
 $('#searchInput').addEventListener('input',e=>{ ui.query=e.target.value; $('#searchClear').hidden=!ui.query;
@@ -2398,9 +2804,12 @@ $('#searchInput').addEventListener('input',e=>{ ui.query=e.target.value; $('#sea
 $('#searchClear').addEventListener('click',()=>{ ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; render(); $('#searchInput').focus(); });
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); $('#searchInput').focus(); }
-  if(e.key==='Escape'){ $$('.modal-backdrop').forEach(m=>m.hidden=true); closeSettings(); ui.notifOpen=false; renderTopbar(); }
+  if(e.key==='Escape'){ $$('.modal-backdrop').forEach(m=>m.hidden=true); closeSettings(); ui.notifOpen=false; ui.analyticsOpen=false; renderTopbar(); }
 });
-document.addEventListener('click',e=>{ if(!e.target.closest('.notif-wrap')&&ui.notifOpen){ ui.notifOpen=false; renderTopbar(); } });
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.notif-wrap')&&ui.notifOpen){ ui.notifOpen=false; renderTopbar(); }
+  if(!e.target.closest('.analytics-wrap')&&!e.target.closest('#analyticsPopover')&&ui.analyticsOpen){ ui.analyticsOpen=false; renderTopbar(); }
+});
 
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
 $$('.modal-backdrop').forEach(b=>b.addEventListener('click',e=>{ if(e.target===b) b.hidden=true; }));
@@ -2428,11 +2837,19 @@ function bindDropzone(zoneId,inputId,handler){
 }
 bindDropzone('videoDrop','videoFile',setVideoFile);
 bindDropzone('coverDrop','coverFile',setCoverFile);
-$('#playlistPicker').addEventListener('click',e=>{ const b=e.target.closest('[data-toggle-pl]'); if(!b) return;
-  const pl=state.playlists.find(p=>p.id===b.dataset.togglePl); if(!pl) return; const id=ui.pendingPlaylistVideo;
-  pl.videoIds=pl.videoIds.includes(id)?pl.videoIds.filter(x=>x!==id):[...pl.videoIds,id];
-  save(); renderShell(); renderPlaylistPicker(); });
-$('#createPlaylistBtn').addEventListener('click',()=>{ createPlaylist($('#newPlaylistName').value,ui.pendingPlaylistVideo); $('#newPlaylistName').value=''; });
+$('#playlistPicker').addEventListener('change',async e=>{
+  const inp=e.target.closest('[data-pl-check]'); if(!inp) return;
+  const vid=ui.pendingPlaylistVideo, pid=inp.dataset.plCheck;
+  let res;
+  try{ res = inp.checked ? await DataService.addVideoToPlaylists(vid,[pid]) : await DataService.removeVideoFromPlaylist(pid,vid); }
+  catch(err){ toast('Supabase',cloudError(err)); renderPlaylistPicker(); return; }
+  if(!res.ok){ toast('Плейлист',res.error||'Ошибка сохранения'); renderPlaylistPicker(); return; }
+  renderShell(); renderPlaylistPicker();
+});
+$('#createPlaylistBtn').addEventListener('click',async ()=>{
+  const name=$('#newPlaylistName').value; $('#newPlaylistName').value='';
+  await createPlaylist(name,ui.pendingPlaylistVideo);
+});
 $('#newPlaylistName').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#createPlaylistBtn').click(); } });
 
 /* ---------- Timers ---------- */
@@ -2506,7 +2923,8 @@ window.addEventListener('resize',updateCatIndicator);
 })();
 
 /* ---------- Boot ---------- */
-loadState(); applyBackground(); render(); initGIS(); if(supabaseClient) cloudRestoreSession();
+loadState(); applyBackground(); render(); initGIS();
+if(supabaseClient){ cloudRestoreSession(); cloudRecordEvent('visit'); cloudLoadAnalytics(); setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000); }
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
 window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
