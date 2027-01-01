@@ -1524,19 +1524,26 @@ async function applySupabaseUser(user){
   if(!user || !supabaseClient) return;
   if(ui.lastAuthUid===user.id && state.channel) return;
   ui.lastAuthUid=user.id;
-  const identity=(user.identities||[]).find(x=>x.provider==='google');
-  const sub=String(user.user_metadata?.sub||identity?.identity_data?.sub||identity?.id||user.id);
+  /* Supabase OAuth: неизменяемый идентификатор — session.user.id */
+  const sub=String(user.id);
   const email=String(user.email||'').toLowerCase();
   let row=await cloudFindChannel(sub,email), created=false;
   if(!row){
-    /* Первый вход через Google: автоматически создаём профиль канала с уникальными именем и @handle */
+    /* Первый вход: профиль создаётся напрямую по session.user.id, email и user_metadata.
+       Уникальность имени и @handle проверяется запросом к таблице channels (RLS/UNIQUE на сервере). */
     const base=sanitizeText(user.user_metadata?.full_name||user.user_metadata?.name||email.split('@')[0]||'Автор',40);
-    let name=base, n=2; while(IdentityRegistry.ownerOfName(name)) name=base+(n++);
+    const {data:existing,error:checkErr}=await supabaseClient.from('channels').select('name,handle');
+    if(checkErr) throw checkErr;
+    const names=new Set((existing||[]).map(c=>String(c.name||'').toLowerCase().replace(/\s+/g,' ')));
+    const handles=new Set((existing||[]).map(c=>String(c.handle||'').toLowerCase()));
+    let name=base, n=2; while(names.has(name.toLowerCase().replace(/\s+/g,' '))) name=base+(n++);
     let handleBase=(base.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,18)||'channel');
-    if(!SecurityService.validateHandle(handleBase).ok) handleBase='channel_'+sub.slice(-5);
-    let handle=handleBase, m=2; while(IdentityRegistry.ownerOfHandle(handle)) handle=handleBase+(m++);
+    if(!SecurityService.validateHandle(handleBase).ok) handleBase='channel_'+sub.replace(/[^a-zA-Z0-9]/g,'').slice(-6);
+    let handle=handleBase, m=2;
+    while(handles.has(handle) || !SecurityService.validateHandle(handle).ok) handle=handleBase+(m++);
     const payload={ google_sub:sub, email, name, handle, description:'',
-      avatar_url:user.user_metadata?.avatar_url||makeAvatar(name), banner_url:null, show_email:false };
+      avatar_url:user.user_metadata?.avatar_url||user.user_metadata?.picture||makeAvatar(name),
+      banner_url:null, show_email:false };
     const ins=await supabaseClient.from('channels').insert(payload).select('*').single();
     if(ins.error) throw ins.error;
     row=ins.data; created=true;
