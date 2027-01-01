@@ -1022,7 +1022,7 @@ try{
 }
 
 const PLACEHOLDER = 'ВСТАВЬТЕ_СЮДА_CLIENT_ID';
-const GIS_ENABLED = GOOGLE_CLIENT_ID !== PLACEHOLDER && /^https:$/.test(location.protocol);
+/* Авторизация: серверный OAuth Supabase (signInWithOAuth), клиентский GIS больше не используется */
 const $  = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
 const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'id_' + Date.now().toString(36) + '_' + SecurityService.newNonce().slice(0,7));
@@ -1109,29 +1109,8 @@ const SecurityService = {
   },
   revokeObjectUrl(u){ if(u && this.objectUrls.has(u)){ URL.revokeObjectURL(u); this.objectUrls.delete(u); } },
   revokeAllObjectUrls(){ this.objectUrls.forEach(u=>URL.revokeObjectURL(u)); this.objectUrls.clear(); },
-  /* Валидация Google ID token: структура, iss, aud, exp, email_verified, sub */
-  validateGoogleToken(token, clientId){
-    try{
-      const parts = String(token||'').split('.');
-      if (parts.length !== 3 || !parts[1]) return { ok:false, error:'Некорректная структура токена' };
-      const b64 = parts[1].replace(/-/g,'+').replace(/_/g,'/');
-      const p = JSON.parse(decodeURIComponent(escape(atob(b64))));
-      const now = Math.floor(Date.now()/1000);
-      if (!['https://accounts.google.com','accounts.google.com','https://google.com'].includes(p.iss))
-        return { ok:false, error:'Не доверенный издатель токена' };
-      if (p.aud !== clientId) return { ok:false, error:'Токен выдан для другого приложения' };
-      /* Запас 5 минут на рассинхрон часов/кэшированный токен GIS */
-      if (p.exp && (Number(p.exp) + 300) * 1000 < Date.now()) return { ok:false, error:'Срок действия токена истёк' };
-      if (p.nbf && p.nbf > now + 60) return { ok:false, error:'Токен ещё не действует' };
-      if (p.email_verified !== true) return { ok:false, error:'Почта не подтверждена Google' };
-      if (!p.sub || typeof p.sub !== 'string') return { ok:false, error:'Отсутствует идентификатор пользователя' };
-      if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(p.email || '')) return { ok:false, error:'Требуется аккаунт Gmail' };
-      /* СЕРВЕР: обязательна криптографическая проверка подписи JWT через JWKS Google
-         (https://www.googleapis.com/oauth2/v3/certs) и повторная проверка iss/aud/exp. */
-      return { ok:true, payload:p };
-    }catch(_){ return { ok:false, error:'Не удалось проверить токен Google' }; }
-  },
-  /* Одноразовый nonce для OAuth state */
+  /* Проверка JWT и управление сроком жизни токена полностью выполняет Supabase Auth (серверный OAuth) */
+  /* Одноразовый nonce для служебных целей */
   newNonce(){
     const arr = new Uint8Array(16);
     if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(arr);
@@ -1224,7 +1203,7 @@ const ui = {
   view:'feed', category:'all', categories:[], sortRecent:false,
   query:'', subFilter:null, playlistId:null, playlistQueue:[], watchId:null,
   profileChannelId:null, profileData:null, pendingStartAt:0, suppressMiniOnce:false,
-  channelTab:'videos', communityPosts:[], communityLikedPosts:{}, communityPostFile:null, communityPostPreview:'',
+  channelTab:'videos', lastAuthUid:'',
   subsExpanded:false, notifOpen:false, analyticsOpen:false, analyticsData:null,
   pendingPlaylistVideo:null,
   upVideo:null, upCover:null, reattachId:null,
@@ -1284,11 +1263,6 @@ function cloudNotice(message){
   el.textContent=message; el.hidden=false;
 }
 function cloudError(e){ return String(e?.message||e?.details||e?.hint||e||'Ошибка облачного сервиса').slice(0,1200); }
-function decodeGooglePayload(jwt){
-  const part=String(jwt||'').split('.')[1]; if(!part) throw new Error('Некорректный Google ID token');
-  const normalized=part.replace(/-/g,'+').replace(/_/g,'/');
-  return JSON.parse(decodeURIComponent(Array.from(atob(normalized),c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')).join('')));
-}
 function mapCloudChannel(c){
   return {userId:c.id,googleSub:c.google_sub,email:c.email,name:c.name,handle:c.handle,description:c.description||'',
     avatar:c.avatar_url||makeAvatar(c.name),banner:c.banner_url||null,showEmail:!!c.show_email,
@@ -1521,60 +1495,61 @@ async function cloudLoadChannelProfile(channelId){
   }catch(e){ console.warn('cloudLoadChannelProfile:',e); }
 }
 
-async function cloudSyncGoogle(payload){
-  if(!supabaseClient) throw new Error('Supabase не настроен');
-  // Шаг создания разрешён только после успешного ответа БД: канал действительно отсутствует.
-  const row = await cloudFindChannel(payload.sub, payload.email);
-  if (!row) {
-    state.channel = null;
-    state.auth = {signedIn:true,provider:'google',userId:'google:'+payload.sub,googleSub:payload.sub,supabaseUid:state.auth.supabaseUid||'',
-      email:String(payload.email||'').toLowerCase(),googleName:sanitizeText(payload.name||'',120),
-      googlePicture:SecurityService.safeDataImage(payload.picture)||(/^https:\/\/lh3\.googleusercontent\.com\//.test(payload.picture||'')?payload.picture:''),
-      sessionNonce:state.auth.sessionNonce||uid()};
-    save();
-    ui.authStep = 'create';
-    $('#authModal').hidden = false;
-    renderAuthModal();
-    return false;
-  }
-  state.channel = mapCloudChannel(row);
-  state.auth = {signedIn:true,provider:'google',userId:row.id,googleSub:payload.sub,supabaseUid:state.auth.supabaseUid||'',email:row.email,
-    googleName:payload.name||row.name,googlePicture:payload.picture||row.avatar_url||'',
-    sessionNonce:state.auth.sessionNonce||uid()};
-  await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]);
-  save(); closeModal('authModal'); render();
-  await cloudLoadFeed(); cloudNotice('Канал синхронизирован с Supabase.');
-  return true;
-}
-async function cloudRestoreSession(){
-  if(!supabaseClient) return;
+function cleanAuthUrl(){
   try{
-    const {data,error}=await supabaseClient.auth.getSession();
+    if(/access_token|id_token|error|code=/i.test(location.hash + location.search))
+      window.history.replaceState({}, document.title, window.location.pathname);
+  }catch(_){}
+}
+async function applySupabaseUser(user){
+  if(!user || !supabaseClient) return;
+  if(ui.lastAuthUid===user.id && state.channel) return;
+  ui.lastAuthUid=user.id;
+  const identity=(user.identities||[]).find(x=>x.provider==='google');
+  const sub=String(user.user_metadata?.sub||identity?.identity_data?.sub||identity?.id||user.id);
+  const email=String(user.email||'').toLowerCase();
+  let row=await cloudFindChannel(sub,email), created=false;
+  if(!row){
+    /* Первый вход через Google: автоматически создаём профиль канала с уникальными именем и @handle */
+    const base=sanitizeText(user.user_metadata?.full_name||user.user_metadata?.name||email.split('@')[0]||'Автор',40);
+    let name=base, n=2; while(IdentityRegistry.ownerOfName(name)) name=base+(n++);
+    let handleBase=(base.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,18)||'channel');
+    if(!SecurityService.validateHandle(handleBase).ok) handleBase='channel_'+sub.slice(-5);
+    let handle=handleBase, m=2; while(IdentityRegistry.ownerOfHandle(handle)) handle=handleBase+(m++);
+    const payload={ google_sub:sub, email, name, handle, description:'',
+      avatar_url:user.user_metadata?.avatar_url||makeAvatar(name), banner_url:null, show_email:false };
+    const ins=await supabaseClient.from('channels').insert(payload).select('*').single();
+    if(ins.error) throw ins.error;
+    row=ins.data; created=true;
+  }
+  state.channel=mapCloudChannel(row);
+  state.auth={signedIn:true,provider:'google',userId:row.id,googleSub:row.google_sub||sub,
+    supabaseUid:user.id,email:row.email||email,googleName:user.user_metadata?.full_name||row.name,
+    googlePicture:user.user_metadata?.avatar_url||row.avatar_url||'',sessionNonce:''};
+  await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]);
+  cleanAuthUrl(); closeModal('authModal'); render(); await cloudLoadFeed();
+  toast(created?'Канал создан':'Вход выполнен',created?`Добро пожаловать, ${row.name}!`:`Канал «${row.name}»`);
+}
+async function signInWithGoogleOAuth(){
+  if(!supabaseClient){ showAuthError('Supabase не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY'); return; }
+  try{
+    const {error}=await supabase.auth.signInWithOAuth({
+      provider:'google',
+      options:{ redirectTo: window.location.origin + window.location.pathname }
+    });
     if(error) throw error;
-    const user=data?.session?.user;
-    if(user){
-      const identity=(user.identities||[]).find(x=>x.provider==='google');
-      const sub=user.user_metadata?.sub||identity?.identity_data?.sub||identity?.id||'';
-      const email=String(user.email||'').toLowerCase();
-      if(sub||email){
-        const row=await cloudFindChannel(sub,email);
-        if(row){
-          state.channel=mapCloudChannel(row);
-          state.auth={signedIn:true,provider:'google',userId:row.id,googleSub:row.google_sub||sub,
-            supabaseUid:user.id,email:row.email||email,googleName:user.user_metadata?.full_name||row.name,
-            googlePicture:user.user_metadata?.avatar_url||row.avatar_url||'',sessionNonce:''};
-          await Promise.all([cloudLoadSubscriptions(),cloudLoadVideoReactions(),cloudLoadFavorites(),cloudLoadPlaylists()]);
-        }else{
-          state.channel=null;
-          state.auth={signedIn:true,provider:'google',userId:'google:'+sub,googleSub:sub,
-            supabaseUid:user.id,email,googleName:user.user_metadata?.full_name||'',
-            googlePicture:user.user_metadata?.avatar_url||'',sessionNonce:''};
-          ui.authStep='create'; $('#authModal').hidden=false; renderAuthModal();
-        }
-      }
+  }catch(err){ showAuthError('Ошибка входа через Google: '+cloudError(err)); }
+}
+function initSupabaseAuthListener(){
+  if(!supabaseClient) return;
+  supabaseClient.auth.onAuthStateChange((event,session)=>{
+    if((event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED') && session?.user){
+      applySupabaseUser(session.user).catch(e=>cloudNotice('Ошибка загрузки профиля: '+cloudError(e)));
+    }else if(event==='SIGNED_OUT'){
+      ui.lastAuthUid='';
+      state.auth={...defaultState().auth}; state.channel=null; render();
     }
-  }catch(e){cloudNotice('Не удалось восстановить сессию Supabase: '+cloudError(e));}
-  await cloudLoadFeed();
+  });
 }
 function cloudStoragePath(channelId,file){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -1612,82 +1587,7 @@ if(!supabaseClient) {
   setTimeout(()=>cloudNotice('Облачный режим не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY. Данные сайта сохраняются только в Supabase.'),700);
 }
 
-/* ---------- Google Identity Services ---------- */
-let googleLoaded = false;
-function initGIS(){
-  if (!GIS_ENABLED) return;
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client';
-  s.async = true; s.defer = true;
-  s.onload = () => {
-    try{
-      google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCredential,
-        context: 'signin',
-        ux_mode: 'popup',
-        auto_select: false,
-        /* СЕРВЕР: state/nonce и подпись ID-токена проверяются на бэкенде перед выдачей сессии. */
-        state: SecurityService.newNonce()
-      });
-      googleLoaded = true;
-      const target = $('#googleSignInBtn');
-      if (target && !$('#authModal').hidden && ui.authStep === 'signin') renderGoogleButton();
-    }catch(err){ console.warn('GIS init failed', err); }
-  };
-  document.head.appendChild(s);
-}
-function renderGoogleButton(){
-  const target = $('#googleSignInBtn');
-  if (!target || !googleLoaded) return;
-  target.textContent = '';
-  /* Одноразовый state привязан к окну входа; повторный колбэк отклоняется */
-  try{ sessionStorage.setItem('dcs_oauth_state', SecurityService.newNonce()); }catch(_){}
-  google.accounts.id.renderButton(target, {
-    theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ru'
-  });
-}
-/* Очистка закэшированного/истёкшего токена Google и старой сессии при ошибке exp */
-function resetStaleGoogleAuth(){
-  if (GIS_ENABLED && googleLoaded && window.google?.accounts?.id?.disableAutoSelect){
-    try{ google.accounts.id.disableAutoSelect(); }catch(_){}
-  }
-  const stale = (k) => /supabase|auth|oauth|session|token/i.test(String(k||''));
-  try{
-    const keys=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(stale(k)) keys.push(k); }
-    keys.forEach(k=>localStorage.removeItem(k));
-  }catch(_){}
-  try{
-    const keys=[]; for(let i=0;i<sessionStorage.length;i++){ const k=sessionStorage.key(i); if(stale(k)) keys.push(k); }
-    keys.forEach(k=>sessionStorage.removeItem(k));
-  }catch(_){}
-  state.auth={ signedIn:false, provider:null, userId:'', googleSub:'', supabaseUid:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' };
-}
-async function handleGoogleCredential(response){
-  try{
-    let expected=null;
-    try{expected=sessionStorage.getItem('dcs_oauth_state');sessionStorage.removeItem('dcs_oauth_state');}catch(_){}
-    if(!expected) throw new Error('Сессия входа истекла или уже использована. Повторите вход.');
-    if(!supabaseClient) throw new Error('Supabase не настроен');
-    const check=SecurityService.validateGoogleToken(response?.credential,GOOGLE_CLIENT_ID);
-    if(!check.ok) throw new Error(check.error);
-    const p=check.payload;
-    // Supabase verifies Google's ID-token signature and creates an authenticated session.
-    const {data,error}=await supabaseClient.auth.signInWithIdToken({provider:'google',token:response.credential});
-    if(error) throw new Error('Supabase Auth: '+error.message);
-    if(!data?.user||!data?.session) throw new Error('Supabase Auth не вернул пользовательскую сессию');
-    state.auth={signedIn:true,provider:'google',userId:'google:'+p.sub,googleSub:p.sub,
-      supabaseUid:data.user.id,email:p.email.toLowerCase(),googleName:sanitizeText(p.name,120),
-      googlePicture:SecurityService.safeDataImage(p.picture)||(/^https:\/\/lh3\.googleusercontent\.com\//.test(p.picture||'')?p.picture:''),
-      sessionNonce:expected};
-    await cloudSyncGoogle(p);
-  }catch(err){
-    const msg=err?.message||'Не удалось проверить аккаунт Google';
-    if (/истёк|expired|token/i.test(msg)) resetStaleGoogleAuth();
-    ui.authStep='signin';renderAuthModal();
-    showAuthError(msg);
-  }
-}
+/* ---------- Вход через серверный Supabase OAuth (Google) ---------- */
 function showAuthError(msg){
   const box = $('#authError'); if (!box) return;
   box.textContent = msg; box.hidden = false;
@@ -1715,19 +1615,18 @@ function requireAuth(action){ return openAuthModal(action); }
 function renderAuthModal(){
   const body = $('#authBody'), title = $('#authTitle');
   if (ui.authStep === 'signin'){
-    title.textContent = 'Вход через Gmail';
-    const modeNote = GIS_ENABLED
-      ? 'Google Sign-In · официальная авторизация через Google Identity Services'
-      : 'Google Sign-In недоступен: проверьте GOOGLE_CLIENT_ID';
+    title.textContent = 'Вход через Google';
     body.innerHTML = `<div class="auth-step">
       <p class="auth-context">${esc(ui.authContext)}</p>
-      ${GIS_ENABLED
-        ? `<div class="auth-google-wrap"><div id="googleSignInBtn"></div></div>`
-        : `<div class="form-error">Google Sign-In не настроен. Проверьте GOOGLE_CLIENT_ID и доступность Google Identity Services.</div>`}
+      <div class="auth-google-wrap">
+        <button class="primary-btn" type="button" id="googleOAuthBtn" style="width:100%" ${supabaseClient?'':'disabled'}>
+          <svg class="icon sm"><use href="#i-user"/></svg> Войти через Google
+        </button>
+      </div>
       <div class="form-error" id="authError" hidden></div>
-      <p class="hint" style="margin-top:16px">${esc(modeNote)}</p>
+      <p class="hint" style="margin-top:16px">Безопасный вход через Supabase OAuth · сессия обновляется автоматически</p>
     </div>`;
-    if (GIS_ENABLED) renderGoogleButton();
+    $('#googleOAuthBtn')?.addEventListener('click', signInWithGoogleOAuth);
 
   } else {
     title.textContent = 'Создание канала';
@@ -1790,11 +1689,10 @@ function renderAuthModal(){
   }
 }
 function signOut(){
-  if (GIS_ENABLED && googleLoaded){ try{ google.accounts.id.disableAutoSelect(); }catch(_){} }
-  /* Полная очистка активной сессии: ID-токен и nonce не сохраняются ни в памяти, ни в хранилище */
-  try{ sessionStorage.removeItem('dcs_oauth_state'); }catch(_){}
+  /* Серверный выход: Supabase очищает сессию и refreshtoken */
   if(supabaseClient) supabaseClient.auth.signOut().catch(err=>console.warn('Supabase signOut:',err));
-  state.auth = { signedIn:false, provider:null, userId:'', googleSub:'', supabaseUid:'', email:'', googleName:'', googlePicture:'', sessionNonce:'' };
+  ui.lastAuthUid='';
+  state.auth = { ...defaultState().auth };
   state.channel = null;
   save(); ui.view='feed'; ui.subFilter=null; ui.category='all';
   render(); toast('Выход', 'Вы вышли из аккаунта');
@@ -3486,8 +3384,8 @@ window.addEventListener('resize',updateCatIndicator);
 })();
 
 /* ---------- Boot ---------- */
-loadState(); applyBackground(); render(); initGIS();
-if(supabaseClient){ cloudRestoreSession(); cloudRecordEvent('visit'); cloudLoadAnalytics(); setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000); }
+loadState(); applyBackground(); render(); cleanAuthUrl();
+if(supabaseClient){ initSupabaseAuthListener(); cloudRecordEvent('visit'); cloudLoadAnalytics(); setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000); }
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
 window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
