@@ -1251,11 +1251,30 @@ function pushNotification(title, text){
 /* ---------- Supabase Cloud Backend ---------- */
 const SUPABASE_READY = !!(SUPABASE_URL && SUPABASE_ANON_KEY &&
   !SUPABASE_URL.includes("ВСТАВЬТЕ") && !SUPABASE_ANON_KEY.includes("ВСТАВЬТЕ"));
-const supabaseClient = SUPABASE_READY && window.supabase?.createClient
+let supabaseClient = SUPABASE_READY && window.supabase?.createClient
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}
+      auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
     })
   : null;
+/* Ленивая инициализация на случай, если CDN SDK загрузился позже основного скрипта */
+function ensureSupabaseClient(){
+  if(!supabaseClient && SUPABASE_READY && window.supabase?.createClient){
+    try{
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+      });
+    }catch(err){ console.warn('Supabase createClient failed:',err); }
+  }
+  return supabaseClient;
+}
+/* Безопасный доступ к Supabase Auth: ищем созданный клиент по всем возможным именам */
+function getAuthClient(){
+  ensureSupabaseClient();
+  const candidates=[supabaseClient, window.supabaseClient, window.sb, window.supabase];
+  const full=candidates.find(c=>c && c.auth && typeof c.auth.signInWithOAuth==='function');
+  if(full) return full.auth;
+  return candidates.find(c=>c && c.auth)?.auth || null;
+}
 let cloudBusy = false;
 function cloudNotice(message){
   let el=$('#cloudNotice');
@@ -1531,9 +1550,18 @@ async function applySupabaseUser(user){
   toast(created?'Канал создан':'Вход выполнен',created?`Добро пожаловать, ${row.name}!`:`Канал «${row.name}»`);
 }
 async function signInWithGoogleOAuth(){
-  if(!supabaseClient){ showAuthError('Supabase не настроен: заполните SUPABASE_URL и SUPABASE_ANON_KEY'); return; }
+  let auth=getAuthClient();
+  /* Короткое ожидание, если CDN-библиотека ещё не успела инициализироваться */
+  for(let i=0;i<12 && (!auth || typeof auth.signInWithOAuth!=='function');i++){
+    await new Promise(r=>setTimeout(r,250));
+    auth=getAuthClient();
+  }
+  if(!auth || typeof auth.signInWithOAuth!=='function'){
+    showAuthError('Supabase Auth не инициализирован: проверьте загрузку @supabase/supabase-js, SUPABASE_URL и SUPABASE_ANON_KEY.');
+    return;
+  }
   try{
-    const {error}=await supabase.auth.signInWithOAuth({
+    const {error}=await auth.signInWithOAuth({
       provider:'google',
       options:{ redirectTo: window.location.origin + window.location.pathname }
     });
@@ -1541,8 +1569,9 @@ async function signInWithGoogleOAuth(){
   }catch(err){ showAuthError('Ошибка входа через Google: '+cloudError(err)); }
 }
 function initSupabaseAuthListener(){
-  if(!supabaseClient) return;
-  supabaseClient.auth.onAuthStateChange((event,session)=>{
+  const auth=getAuthClient();
+  if(!auth || typeof auth.onAuthStateChange!=='function') return;
+  auth.onAuthStateChange((event,session)=>{
     if((event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED') && session?.user){
       applySupabaseUser(session.user).catch(e=>cloudNotice('Ошибка загрузки профиля: '+cloudError(e)));
     }else if(event==='SIGNED_OUT'){
@@ -1690,7 +1719,8 @@ function renderAuthModal(){
 }
 function signOut(){
   /* Серверный выход: Supabase очищает сессию и refreshtoken */
-  if(supabaseClient) supabaseClient.auth.signOut().catch(err=>console.warn('Supabase signOut:',err));
+  const auth=getAuthClient();
+  if(auth && typeof auth.signOut==='function') auth.signOut().catch(err=>console.warn('Supabase signOut:',err));
   ui.lastAuthUid='';
   state.auth = { ...defaultState().auth };
   state.channel = null;
@@ -3383,9 +3413,32 @@ window.addEventListener('resize',updateCatIndicator);
   requestAnimationFrame(frame);
 })();
 
-/* ---------- Boot ---------- */
-loadState(); applyBackground(); render(); cleanAuthUrl();
-if(supabaseClient){ initSupabaseAuthListener(); cloudRecordEvent('visit'); cloudLoadAnalytics(); setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000); }
+/* ---------- Boot: инициализация Supabase до слушателей авторизации ---------- */
+loadState(); applyBackground(); render();
+function startCloudSession(){
+  if(!ensureSupabaseClient()) return false;
+  initSupabaseAuthListener();
+  render();
+  const auth=getAuthClient();
+  /* Запасной путь: если SDK не вызвал onAuthStateChange для INITIAL_SESSION */
+  if(auth && typeof auth.getSession==='function'){
+    auth.getSession().then(({data,error})=>{
+      if(error) return;
+      if(data?.session?.user) applySupabaseUser(data.session.user).catch(e=>cloudNotice('Ошибка профиля: '+cloudError(e)));
+      else cleanAuthUrl();
+    }).catch(()=>{});
+  }
+  setTimeout(cleanAuthUrl,5000);
+  cloudRecordEvent('visit'); cloudLoadAnalytics();
+  setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000);
+  return true;
+}
+if(!startCloudSession() && SUPABASE_READY){
+  let tries=0;
+  const waitSdk=setInterval(()=>{
+    if(startCloudSession() || ++tries>=20) clearInterval(waitSdk);
+  },300);
+}
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
 window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
