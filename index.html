@@ -1596,21 +1596,39 @@ function cloudStoragePath(channelId,file){
 }
 function normalizeVideoUrl(raw){
   try{ const u=new URL(String(raw||'').trim()); return u.protocol==='https:' ? u.href : ''; }catch(_){ return ''; }
-}
-async function uploadVideoViaWorker(videoFile){
-  if(videoFile.size>MAX_WORKER_BYTES) throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
-  const formData=new FormData();
-  formData.append('file',videoFile);
-  formData.append('upload_preset','darkcode_videos');
-  const host = ['api', 'cloudinary', 'com'].join('.');
-  const cloudinaryUrl = 'https://' + host + '/v1_1/whnwi6ex/video/upload';
-  const res=await fetch(cloudinaryUrl,{method:'POST',body:formData});
-  if(!res.ok) throw new Error('Ошибка Cloudinary: '+res.status);
-  let data; try{ data=await res.json(); }catch(_){ throw new Error('Cloudinary вернул не JSON'); }
-  const url=normalizeVideoUrl(data?.secure_url);
-  if(!url) throw new Error('Cloudinary не вернул ссылку на видео');
+async function uploadVideoViaWorker(videoFile) {
+  if (videoFile.size > MAX_WORKER_BYTES) {
+    throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
+  }
+  const formData = new FormData();
+  formData.append('file', videoFile);
+
+  const workerHost = ['darkcode-upload', 'arturtonakanyan80', 'workers', 'dev'].join('.');
+  const workerUrl = 'https://' + workerHost;
+
+  const res = await fetch(workerUrl, {
+    method: 'POST',
+    body: formData
+  });
+
+  let data;
+  try {
+    data = await res.json();
+  } catch (_) {
+    throw new Error('Worker вернул не JSON');
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error || ('Ошибка Worker: ' + res.status));
+  }
+
+  const url = normalizeVideoUrl(data?.url);
+  if (!url) {
+    throw new Error('Worker не вернул ссылку на видео');
+  }
   return url;
 }
+
 
 async function cloudUpload(bucket,file,kind){
   const check=await SecurityService.validateFile(file,kind); if(!check.ok) throw new Error(check.error);
