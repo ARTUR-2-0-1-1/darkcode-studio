@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-SXSvIaTsTyol7YXN5icX4DnCkgTb5niY1ojWRsJoD/o='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-TUloAm7C3UVYbSETxoeZ3kcoX/JCoGjM5apKPv1czeA='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -742,6 +742,39 @@ img.avatar,.channel-avatar-btn img,.brand-mark img,.thumb img,.related-item .thu
              var(--shadow-float);
   transition:box-shadow .45s cubic-bezier(.22,1,.36,1),opacity .45s ease;
   will-change:box-shadow}
+
+/* ---------- Feed tabs (Видео / Посты) & Posts feed (monochrome) ---------- */
+.feed-tabs{display:flex;align-items:center;gap:3px;flex:none;padding:3px;border-radius:999px;
+  background:#141417;border:1px solid #27272a}
+.feed-tab{height:30px;padding:0 13px;border-radius:999px;font-size:11.5px;color:#a1a1aa;transition:.25s cubic-bezier(.22,1,.36,1)}
+.feed-tab:hover{color:#ffffff;background:rgba(255,255,255,.05)}
+.feed-tab.active{color:#0c0c0e;background:#ffffff;font-weight:600}
+.posts-column{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.post-compose{padding:16px 18px;border-radius:14px;background:#141417;border:1px solid #27272a}
+.post-compose textarea{width:100%;min-height:82px;padding:12px 14px;resize:vertical;background:#0c0c0e;
+  border:1px solid #27272a;border-radius:10px;color:#ffffff;font:13px/1.55 var(--sans);outline:none}
+.post-compose textarea:focus{border-color:#a1a1aa}
+.post-compose textarea::placeholder{color:#a1a1aa}
+.post-compose-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.post-media-preview{position:relative;margin-top:10px;max-width:320px;border-radius:10px;overflow:hidden;border:1px solid #27272a}
+.post-media-preview img{display:block;width:100%;height:auto;filter:none!important}
+.post-media-cancel{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;
+  background:rgba(12,12,14,.85);border:1px solid #27272a;color:#ffffff;cursor:pointer}
+.post-card{padding:16px 18px;border-radius:14px;background:#141417;border:1px solid #27272a}
+.post-card-head{display:flex;align-items:center;gap:11px;margin-bottom:12px}
+.post-card-head img.avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid #27272a;flex:none;filter:none!important}
+.post-card-author{flex:1;min-width:0}
+.post-card-author strong{display:block;font-size:13px;color:#ffffff}
+.post-card-author .post-meta{font-family:var(--mono);font-size:10px;color:#a1a1aa}
+.post-card-text{font-size:13.5px;line-height:1.6;color:#ffffff;white-space:pre-wrap;word-break:break-word}
+.post-card-media{margin-top:12px;border-radius:10px;overflow:hidden;border:1px solid #27272a}
+.post-card-media img{display:block;max-width:100%;height:auto;filter:none!important}
+.post-card-foot{margin-top:14px;padding-top:12px;border-top:1px solid #27272a}
+.post-like-btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;
+  background:#0c0c0e;border:1px solid #27272a;color:#a1a1aa;font-family:var(--mono);font-size:11px;transition:.25s var(--ease)}
+.post-like-btn:hover{border-color:#a1a1aa;color:#ffffff}
+.post-like-btn.liked{background:#ffffff;border-color:#ffffff;color:#0c0c0e}
+@media (max-width:768px){.feed-tab{height:28px;padding:0 10px;font-size:11px}}
 </style>
 </head>
 <body>
@@ -849,6 +882,10 @@ img.avatar,.channel-avatar-btn img,.brand-mark img,.thumb img,.related-item .thu
         <span class="header-brand-name">DarkCode <em>Studio</em></span>
       </button>
       <div class="topbar-context" id="topbarContext"></div>
+      <div class="feed-tabs" id="feedTabs" role="tablist" aria-label="Разделы ленты">
+        <button class="feed-tab active" type="button" data-feed-tab="videos">Видео</button>
+        <button class="feed-tab" type="button" data-feed-tab="posts">Посты</button>
+      </div>
       <form class="search-capsule spotlight" id="searchForm" autocomplete="off">
         <svg class="icon search-icon"><use href="#i-search"/></svg>
         <input id="searchInput" type="search" placeholder="Поиск видео в DarkCode Studio" aria-label="Поиск видео">
@@ -1226,6 +1263,7 @@ const ui = {
   query:'', subFilter:null, playlistId:null, playlistQueue:[], watchId:null,
   profileChannelId:null, profileData:null, pendingStartAt:0, suppressMiniOnce:false,
   channelTab:'videos', lastAuthUid:'',
+  feedTab:'videos', posts:[], postLikes:{}, postFile:null, postPreview:'',
   subsExpanded:false, notifOpen:false, analyticsOpen:false, analyticsData:null,
   pendingPlaylistVideo:null,
   upVideo:null, upCover:null, reattachId:null,
@@ -1957,6 +1995,7 @@ function emptyCompact(icon, title, text, actions=''){
 }
 function renderContent(){
   const box = $('#contentInner');
+  if (ui.view==='feed' && ui.feedTab==='posts'){ box.innerHTML = renderPostsFeed(); bindPostCompose(); return; }
   if (ui.view==='watch'){ box.innerHTML = renderWatch(); initWatchPlayer(); return; }
   if (ui.view==='playlists'){ box.innerHTML = renderPlaylistsPage(); return; }
   if (ui.view==='playlistDetail'){ box.innerHTML = renderPlaylistDetail(); return; }
@@ -2875,10 +2914,140 @@ function captureWatchToMini(){
   miniPlayer=m;
 }
 
+/* ---------- Лента постов (таблицы posts / post_likes) ---------- */
+async function loadPosts(){
+  if(!supabaseClient) return;
+  try{
+    const [{data:rows,error:e1},{data:likes,error:e2}]=await Promise.all([
+      supabaseClient.from('posts').select('*, channels!channel_id(id,name,handle,avatar_url)').order('created_at',{ascending:false}).limit(100),
+      state.channel ? supabaseClient.from('post_likes').select('post_id').eq('channel_id',state.channel.userId) : Promise.resolve({data:[],error:null})
+    ]);
+    if(e1) throw e1; if(e2) console.warn('post_likes:',e2);
+    ui.postLikes=Object.fromEntries((likes||[]).map(x=>[x.post_id,true]));
+    ui.posts=(rows||[]).map(r=>{
+      const c=r.channels||{};
+      return { id:r.id, channelId:r.channel_id, content:r.content||'', mediaUrl:/^https:\/\//.test(r.media_url||'')?r.media_url:'',
+        likes:Number(r.likes_count||0), createdAt:r.created_at?Date.parse(r.created_at):Date.now(),
+        author:c.name||'Канал', handle:c.handle||'', avatar:c.avatar_url||makeAvatar(c.name||'Канал') };
+    });
+  }catch(e){ console.warn('loadPosts:',e); }
+  if(ui.view==='feed' && ui.feedTab==='posts') renderContent();
+}
+function validPostFile(file){
+  if(!file) return {ok:false,error:'Файл не выбран'};
+  if(file.size>10*1048576) return {ok:false,error:'Максимальный размер файла — 10 МБ'};
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  const map={jpeg:'image/jpeg',jpg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
+  if(!map[ext] || file.type!==map[ext]) return {ok:false,error:'Разрешены PNG, JPG, WEBP и GIF'};
+  return {ok:true,ext};
+}
+function renderPostCompose(){
+  if(!isReady()) return '';
+  return `<div class="post-compose">
+    <textarea id="postText" maxlength="2000" placeholder="Поделитесь новостью или идеей с подписчиками..."></textarea>
+    <input type="file" id="postFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <div class="post-media-preview" id="postMediaPreview" hidden>
+      <img id="postMediaImg" alt="">
+      <button class="post-media-cancel" type="button" id="postMediaCancel" title="Убрать файл">✕</button>
+    </div>
+    <div class="post-compose-foot">
+      <button class="ghost-btn sm" type="button" id="postAttachBtn"><svg class="icon sm"><use href="#i-image"/></svg> Прикрепить фото / GIF</button>
+      <button class="primary-btn" type="button" id="postPublishBtn">Опубликовать</button>
+    </div></div>`;
+}
+function renderPostsFeed(){
+  const q=ui.query.trim().toLowerCase();
+  const list=q ? ui.posts.filter(p=>String(p.content).toLowerCase().includes(q)||String(p.author).toLowerCase().includes(q)) : ui.posts;
+  const cards=list.length ? list.map(p=>`<article class="post-card">
+    <div class="post-card-head">
+      <img class="avatar" src="${esc(p.avatar)}" alt="" data-name="${esc(p.author)}" referrerpolicy="no-referrer">
+      <div class="post-card-author"><strong>${esc(p.author)}</strong>
+        <div class="post-meta">${p.handle?'@'+esc(p.handle)+' · ':''}${new Date(p.createdAt).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}</div></div>
+    </div>
+    ${p.content?`<div class="post-card-text">${escapeHTML(p.content)}</div>`:''}
+    ${p.mediaUrl?`<div class="post-card-media"><img src="${esc(p.mediaUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`:''}
+    <div class="post-card-foot"><button class="post-like-btn ${ui.postLikes[p.id]?'liked':''}" type="button" data-post-like="${esc(p.id)}">
+      <svg class="icon sm"><use href="#i-thumb-up"/></svg> ${fmtNum(p.likes)}</button></div>
+  </article>`).join('') : `<div class="empty-inline"><div class="empty-mark"><svg class="icon"><use href="#i-spark"/></svg></div>
+    <div class="empty-inline-text"><strong>${q?'Ничего не найдено':'Постов пока нет'}</strong><span>${q?'Попробуйте другой запрос':'Опубликуйте первый пост, когда появится канал'}</span></div></div>`;
+  return sectionHead('Сообщество','Посты',`<button class="ghost-btn sm" type="button" data-action="reload-posts">Обновить</button>`)
+    + `<div class="posts-column">${renderPostCompose()}${cards}</div>`;
+}
+function bindPostCompose(){
+  const text=$('#postText'), fileInp=$('#postFile'), preview=$('#postMediaPreview'), img=$('#postMediaImg');
+  if(!text) return;
+  $('#postAttachBtn')?.addEventListener('click',()=>fileInp?.click());
+  fileInp?.addEventListener('change',()=>{
+    const f=fileInp.files[0]; if(!f) return;
+    const check=validPostFile(f);
+    if(!check.ok){ toast('Файл отклонён',check.error); fileInp.value=''; return; }
+    ui.postFile=f;
+    const r=new FileReader(); r.onload=()=>{ img.src=r.result; preview.hidden=false; }; r.readAsDataURL(f);
+  });
+  $('#postMediaCancel')?.addEventListener('click',()=>{ ui.postFile=null; fileInp.value=''; preview.hidden=true; img.removeAttribute('src'); });
+  $('#postPublishBtn')?.addEventListener('click',async()=>{
+    if(!isReady()){ requireAuth('публиковать посты'); return; }
+    if(!SecurityService.rateLimit('post_publish',3000,15,60000)){ toast('Ограничение','Слишком часто. Подождите немного.'); return; }
+    const content=sanitizeText(text.value,2000);
+    if(!content && !ui.postFile){ toast('Пост','Введите текст или прикрепите изображение'); return; }
+    const btn=$('#postPublishBtn'); btn.disabled=true; btn.textContent='Публикация...';
+    try{
+      let mediaUrl=null;
+      if(ui.postFile){
+        const check=validPostFile(ui.postFile); if(!check.ok) throw new Error(check.error);
+        const path=`posts/${state.channel.userId}_${Date.now()}.${check.ext}`;
+        const {error:ue}=await supabaseClient.storage.from('images').upload(path,ui.postFile,{contentType:ui.postFile.type,upsert:false});
+        if(ue) throw ue;
+        mediaUrl=supabaseClient.storage.from('images').getPublicUrl(path).data.publicUrl;
+      }
+      const {error}=await supabaseClient.from('posts').insert({channel_id:state.channel.userId,content:content||' ',media_url:mediaUrl});
+      if(error) throw error;
+      ui.postFile=null; preview.hidden=true; img.removeAttribute('src'); text.value=''; fileInp.value='';
+      await loadPosts(); toast('Пост опубликован','Запись добавлена в ленту');
+    }catch(err){ toast('Ошибка',cloudError(err)); }
+    finally{ btn.disabled=false; btn.textContent='Опубликовать'; }
+  });
+}
+async function togglePostLike(postId){
+  if(!isReady()){
+    toast('Требуется вход','Войдите через Google, чтобы ставить лайки');
+    requireAuth('ставить лайки'); return;
+  }
+  const post=ui.posts.find(p=>p.id===postId); if(!post) return;
+  if(!SecurityService.rateLimit('post_like',300,40,60000)){ toast('Ограничение','Слишком много нажатий'); return; }
+  const liked=!!ui.postLikes[postId];
+  try{
+    if(liked){
+      const {error}=await supabaseClient.from('post_likes').delete().eq('post_id',postId).eq('channel_id',state.channel.userId);
+      if(error) throw error;
+      const next=Math.max(0,post.likes-1);
+      const {error:ue}=await supabaseClient.from('posts').update({likes_count:next}).eq('id',postId);
+      if(ue) throw ue;
+      post.likes=next; delete ui.postLikes[postId];
+    }else{
+      const {error}=await supabaseClient.from('post_likes').insert({post_id:postId,channel_id:state.channel.userId});
+      if(error) throw error;
+      const next=post.likes+1;
+      const {error:ue}=await supabaseClient.from('posts').update({likes_count:next}).eq('id',postId);
+      if(ue) throw ue;
+      post.likes=next; ui.postLikes[postId]=true;
+    }
+    renderContent();
+  }catch(err){ toast('Ошибка',cloudError(err)); }
+}
+function setFeedTab(tab){
+  ui.feedTab=tab==='posts'?'posts':'videos';
+  $$('#feedTabs .feed-tab').forEach(b=>b.classList.toggle('active',b.dataset.feedTab===ui.feedTab));
+  $('#searchInput').placeholder=ui.feedTab==='posts'?'Поиск постов в DarkCode Studio':'Поиск видео в DarkCode Studio';
+  if(ui.feedTab==='posts'){ ui.view='feed'; ui.profileChannelId=null; ui.profileData=null; loadPosts(); }
+  render();
+}
+
 function render(){ renderShell(); renderContent(); }
 function setView(view, opts={}){
   if(view!=='watch') captureWatchToMini();
   stopSim(); ui.view=view; ui.channelTab='videos';
+  if(view!=='feed'){ ui.feedTab='videos'; $$('#feedTabs .feed-tab').forEach(b=>b.classList.toggle('active',b.dataset.feedTab==='videos')); $('#searchInput').placeholder='Поиск видео в DarkCode Studio'; }
   if (view!=='watch'){ ui.watchId=null; setHash(''); }
   if (view!=='channelProfile'){ ui.profileChannelId=null; ui.profileData=null; }
   if (!opts.keepFilters){ ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; }
@@ -3336,6 +3505,8 @@ function applyCropTransform(){
 
 /* ---------- Delegated content events ---------- */
 $('#contentInner').addEventListener('click',async e=>{
+  const likePost=e.target.closest('[data-post-like]');
+  if(likePost){ await togglePostLike(likePost.dataset.postLike); return; }
   const rmCat=e.target.closest('[data-remove-cat]');
   if(rmCat){ ui.categories=ui.categories.filter(x=>x!==rmCat.dataset.removeCat); render(); return; }
   const authorHit=e.target.closest('[data-author-open]');
@@ -3394,6 +3565,7 @@ $('#contentInner').addEventListener('click',async e=>{
     case 'auth': requireAuth('продолжить'); break;
     case 'upload': openUploadModal(); break;
     case 'demo': addDemoVideo(); break;
+    case 'reload-posts': await loadPosts(); break;
     case 'back': setView('feed'); break;
     case 'back-to-playlists': setView('playlists'); break;
     case 'open-author': {
@@ -3491,6 +3663,10 @@ $('.brand').addEventListener('keydown',e=>{ if(e.key==='Enter'){ ui.category='al
 $('#subsBlock').addEventListener('click',e=>{ const b=e.target.closest('[data-author-open]')||e.target.closest('[data-sub]'); if(!b) return;
   openChannelProfile({id:b.dataset.id||'',name:b.dataset.name||b.dataset.sub||'',handle:b.dataset.handle||'',avatar:b.dataset.avatar||''}); });
 $('#subsToggle').addEventListener('click',()=>{ ui.subsExpanded=!ui.subsExpanded; renderShell(); });
+$('#feedTabs').addEventListener('click',e=>{
+  const b=e.target.closest('[data-feed-tab]'); if(!b) return;
+  setFeedTab(b.dataset.feedTab);
+});
 $('#catNav').addEventListener('click',e=>{
   const b=e.target.closest('[data-cat]'); if(!b) return;
   const cat=b.dataset.cat;
@@ -3644,7 +3820,7 @@ function startCloudSession(){
     }).catch(()=>{});
   }
   setTimeout(cleanAuthUrl,5000);
-  cloudRecordEvent('visit'); cloudLoadAnalytics();
+  loadPosts(); cloudRecordEvent('visit'); cloudLoadAnalytics();
   setInterval(()=>{ if(ui.analyticsOpen) cloudLoadAnalytics(true); },30000);
   return true;
 }
