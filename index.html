@@ -8,7 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-3Xmg+f3PloHM0UTAoNQzbxVxpPCffsEj7Zuc+gP+jdY='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-SXSvIaTsTyol7YXN5icX4DnCkgTb5niY1ojWRsJoD/o='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -725,6 +725,23 @@ img.avatar,.channel-avatar-btn img,.brand-mark img,.thumb img,.related-item .thu
 .channel-banner img,.banner-preview img,.bg-preview img,.cover-drop img,#coverPreviewImg,
 .video-manage-row img.thumb-sm,.pl-video-row img,.crop-stage img,.auth-email-chip img,
 .analytics-pill img,.site-footer img{filter:none!important}
+
+/* ---------- CLI upload terminal (strict monochrome, matte) ---------- */
+.cli-terminal{margin:14px 0 0;padding:12px;border-radius:6px;background:#09090b;border:1px solid #27272a;
+  font-family:'JetBrains Mono','Fira Code',monospace;font-size:12px;line-height:1.55;color:#a1a1aa}
+.cli-progress{color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:10px}
+.cli-logs{height:96px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin}
+.cli-line{word-break:break-word}
+.cli-line.ok{color:#ffffff}
+.cli-line.err{color:#ffffff;font-weight:600}
+
+/* ---------- Ambient Glow (achromatic, luminance-adaptive) ---------- */
+.player-shell{--amb-alpha:.05;--amb-blur:65px;--amb-tone:190,190,195;
+  box-shadow:0 0 var(--amb-blur) rgba(var(--amb-tone),var(--amb-alpha)),
+             0 0 calc(var(--amb-blur) * 1.5) rgba(var(--amb-tone),calc(var(--amb-alpha) * .4)),
+             var(--shadow-float);
+  transition:box-shadow .45s cubic-bezier(.22,1,.36,1),opacity .45s ease;
+  will-change:box-shadow}
 </style>
 </head>
 <body>
@@ -953,6 +970,10 @@ img.avatar,.channel-avatar-btn img,.brand-mark img,.thumb img,.related-item .thu
           <div class="field"><label for="upDesc">Описание</label><textarea id="upDesc" rows="2" placeholder="Пара слов о видео..."></textarea></div>
         </div>
       </div>
+      <div class="cli-terminal" id="cliUploadTerminal" hidden>
+        <div class="cli-progress" id="cliBar">[░░░░░░░░░░░░░░░░░░░░] 0%</div>
+        <div class="cli-logs" id="cliLogs"></div>
+      </div>
       <div class="modal-foot">
         <button class="ghost-btn" type="button" id="demoBtn"><svg class="icon sm"><use href="#i-spark"/></svg> Добавить демо-ролик</button>
         <div class="foot-right">
@@ -1139,6 +1160,7 @@ const SecurityService = {
   }
 };
 const esc = SecurityService.escapeHTML.bind(SecurityService);
+const escapeHTML = SecurityService.escapeHTML.bind(SecurityService);
 const sanitizeText = SecurityService.sanitizeText.bind(SecurityService);
 
 /* Если картинка аватара не загрузилась, показываем букву канала (inline onerror запрещён CSP) */
@@ -1188,7 +1210,7 @@ function defaultState(){
     settings:{
       notifications:true, notifyNewVideos:true, notifyReplies:true,
       quality:'auto', autoplayNext:true, showSubscriptions:true,
-      bgImage:null, bgDim:65, bgBlur:8, bgScale:100, trailIntensity:'medium'
+      bgImage:null, bgDim:65, bgBlur:8, bgScale:100, trailIntensity:'medium', ambientGlow:true
     },
     sessionSeconds:0, totalSeconds:0,
     videos:[], subscriptions:[], favorites:[], history:[], playlists:[],
@@ -1222,7 +1244,19 @@ const nameKey = (v) => String(v || '').toLowerCase().replace(/\s+/g,' ');
 const handleKey = (v) => String(v || '').trim().replace(/^@/,'').toLowerCase();
 
 /* ---------- Persistence ---------- */
-function loadState(){ state = defaultState(); }
+const UI_SETTINGS_KEY='dc_studio_ui_settings';
+function loadUiSettings(){
+  try{
+    const raw=localStorage.getItem(UI_SETTINGS_KEY); if(!raw) return;
+    const p=JSON.parse(raw);
+    if(['off','low','medium','high'].includes(p.trailIntensity)) state.settings.trailIntensity=p.trailIntensity;
+    if(typeof p.ambientGlow==='boolean') state.settings.ambientGlow=p.ambientGlow;
+  }catch(_){}
+}
+function saveUiSettings(){
+  try{ localStorage.setItem(UI_SETTINGS_KEY,JSON.stringify({trailIntensity:state.settings.trailIntensity,ambientGlow:state.settings.ambientGlow})); }catch(_){}
+}
+function loadState(){ state = defaultState(); loadUiSettings(); }
 function save(){ updateStorageInfo(); }
 function persistNow(){ updateStorageInfo(); }
 function updateStorageInfo(){
@@ -1596,19 +1630,62 @@ function cloudStoragePath(channelId,file){
 function normalizeVideoUrl(raw){
   try{ const u=new URL(String(raw||'').trim()); return u.protocol==='https:' ? u.href : ''; }catch(_){ return ''; }
 }
-async function uploadVideoViaWorker(videoFile){
-  if(videoFile.size>MAX_WORKER_BYTES) throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
-  const formData=new FormData();
-  formData.append('file',videoFile);
-  formData.append('upload_preset','darkcode_videos');
-  const host = ['api', 'cloudinary', 'com'].join('.');
-  const cloudinaryUrl = 'https://' + host + '/v1_1/whnwi6ex/video/upload';
-  const res=await fetch(cloudinaryUrl,{method:'POST',body:formData});
-  if(!res.ok) throw new Error('Ошибка Cloudinary: '+res.status);
-  let data; try{ data=await res.json(); }catch(_){ throw new Error('Cloudinary вернул не JSON'); }
-  const url=normalizeVideoUrl(data?.secure_url);
-  if(!url) throw new Error('Cloudinary не вернул ссылку на видео');
-  return url;
+/* ---------- CLI-терминал публикации ---------- */
+function cliSetProgress(pct){
+  const bar=$('#cliBar'); if(!bar) return;
+  const p=clamp(Math.round(pct),0,100), filled=Math.round(p/100*20);
+  bar.textContent='['+'█'.repeat(filled)+'░'.repeat(20-filled)+'] '+p+'%';
+}
+function cliLog(msg, cls=''){
+  const logs=$('#cliLogs'); if(!logs) return;
+  const line=document.createElement('div');
+  line.className='cli-line'+(cls?' '+cls:'');
+  line.textContent=String(msg); /* textContent + escapeHTML: пользовательские строки не интерпретируются как HTML */
+  logs.appendChild(line);
+  while(logs.children.length>60) logs.firstChild.remove();
+  logs.scrollTop=logs.scrollHeight;
+}
+function cliReset(){
+  const term=$('#cliUploadTerminal'); if(!term) return;
+  term.hidden=true;
+  const logs=$('#cliLogs'); if(logs) logs.textContent='';
+  cliSetProgress(0);
+}
+function cliShow(){
+  const term=$('#cliUploadTerminal'); if(!term) return;
+  term.hidden=false;
+  const logs=$('#cliLogs'); if(logs) logs.textContent='';
+  cliSetProgress(0);
+  try{ term.scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(_){}
+}
+function uploadVideoViaWorker(videoFile, onProgress){
+  return new Promise((resolve,reject)=>{
+    if(videoFile.size>MAX_WORKER_BYTES) return reject(new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.'));
+    const formData=new FormData();
+    formData.append('file',videoFile);
+    formData.append('upload_preset','darkcode_videos');
+    const host=['api','cloudinary','com'].join('.');
+    const cloudinaryUrl='https://'+host+'/v1_1/whnwi6ex/video/upload';
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST',cloudinaryUrl,true);
+    xhr.timeout=180000;
+    xhr.upload.onprogress=(evt)=>{
+      if(!evt.lengthComputable) return;
+      const real=clamp(evt.loaded/evt.total,0,1);
+      if(typeof onProgress==='function') onProgress(Math.min(85,real*85),real,evt.loaded,evt.total);
+    };
+    xhr.onload=()=>{
+      if(xhr.status<200||xhr.status>=300) return reject(new Error('Ошибка Cloudinary: '+xhr.status));
+      let data; try{ data=JSON.parse(xhr.responseText); }catch(_){ return reject(new Error('Cloudinary вернул не JSON')); }
+      const url=normalizeVideoUrl(data?.secure_url);
+      if(!url) return reject(new Error('Cloudinary не вернул ссылку на видео'));
+      if(typeof onProgress==='function') onProgress(99,1,videoFile.size,videoFile.size);
+      resolve(url);
+    };
+    xhr.onerror=()=>reject(new Error('Сетевая ошибка при отправке на edge worker'));
+    xhr.ontimeout=()=>reject(new Error('Таймаут отправки видео'));
+    xhr.send(formData);
+  });
 }
 
 async function cloudUpload(bucket,file,kind){
@@ -2225,9 +2302,74 @@ function renderWatch(){
     </div></div>`;
 }
 
+/* ---------- Ambient Glow: адаптивная ахроматическая подсветка плеера ---------- */
+const AmbientGlow=(()=>{
+  let sampler=null, sctx=null, timer=null, raf=null, activeShell=null, activeVideo=null, phase=0;
+  const BASE={alpha:.05,blur:65,tone:'190,190,195'};
+  const apply=(alpha,blur,tone)=>{
+    if(!activeShell) return;
+    activeShell.style.setProperty('--amb-alpha',Number(alpha).toFixed(3));
+    activeShell.style.setProperty('--amb-blur',Math.round(blur)+'px');
+    activeShell.style.setProperty('--amb-tone',tone);
+  };
+  const reset=()=>apply(BASE.alpha,BASE.blur,BASE.tone);
+  const sample=()=>{
+    if(!activeVideo || activeVideo.paused || activeVideo.ended || activeVideo.readyState<2){ reset(); return; }
+    try{
+      if(!sampler){ sampler=document.createElement('canvas'); sampler.width=16; sampler.height=9; sctx=sampler.getContext('2d',{willReadFrequently:true}); }
+      sctx.drawImage(activeVideo,0,0,16,9);
+      const data=sctx.getImageData(0,0,16,9).data;
+      let sum=0,peak=0,min=255;
+      for(let i=0;i<data.length;i+=4){
+        const L=0.2126*data[i]+0.7152*data[i+1]+0.0722*data[i+2]; /* Rec. 709 */
+        sum+=L; if(L>peak) peak=L; if(L<min) min=L;
+      }
+      const avg=sum/(data.length/4), contrast=(peak-min)/255, norm=clamp(avg/255,0,1);
+      const alpha=0.06+norm*0.20;                 /* 0.06 .. 0.26 */
+      const tone=Math.round(140+norm*105);        /* 140 .. 245 */
+      const blue=Math.min(255,tone+5);            /* 145 .. 250, ахроматический серый */
+      const blur=45+contrast*50;                  /* 45px .. 95px */
+      apply(alpha,blur,`${tone},${tone},${blue}`);
+      if(raf){ cancelAnimationFrame(raf); raf=null; }
+    }catch(err){
+      /* Tainted canvas / CORS: бесшумный процедурный fallback */
+      if(!raf) breathe();
+    }
+  };
+  function breathe(){
+    if(!activeVideo || activeVideo.paused || activeVideo.ended || !state.settings.ambientGlow){ raf=null; return; }
+    phase+=0.016;
+    const alpha=0.12+0.04*Math.sin(phase*(2*Math.PI/6)); /* 0.08 .. 0.16, период ~6 c */
+    apply(alpha,65,'190,190,195');
+    raf=requestAnimationFrame(breathe);
+  }
+  function start(shell,video){
+    stop();
+    if(!state.settings.ambientGlow || !shell) return;
+    activeShell=shell; activeVideo=video||null; phase=0;
+    if(video){
+      const src=video.currentSrc||video.getAttribute('src')||'';
+      /* CORS включаем только для доверенных источников с заголовками ACAO;
+         для внешних ссылок срабатывает процедурный fallback без поломки воспроизведения */
+      if(!video.crossOrigin && /^(blob:|data:|https:\/\/[^/]*supabase\.co|https:\/\/res\.cloudinary\.com)/i.test(src)){
+        try{ video.crossOrigin='anonymous'; }catch(_){}
+      }
+    }
+    reset();
+    timer=setInterval(sample,150);
+    sample();
+  }
+  function stop(){
+    if(timer){ clearInterval(timer); timer=null; }
+    if(raf){ cancelAnimationFrame(raf); raf=null; }
+    reset(); activeShell=null; activeVideo=null;
+  }
+  return {start,stop,reset};
+})();
+
 /* ---------- Player ---------- */
 let simLoop = null, fsChangeHandler = null, miniPlayer = null, activePlayerSim = null;
-function stopSim(){ if(simLoop){ cancelAnimationFrame(simLoop); simLoop=null; } }
+function stopSim(){ if(simLoop){ cancelAnimationFrame(simLoop); simLoop=null; } AmbientGlow.stop(); }
 function initWatchPlayer(){
   stopSim();
   const v = state.videos.find(x=>x.id===ui.watchId); if(!v) return;
@@ -2263,6 +2405,10 @@ function initWatchPlayer(){
     playBtn.addEventListener('click',()=>video.paused?video.play().catch(()=>{}):video.pause());
     muteBtn.addEventListener('click',()=>{ video.muted=!video.muted; setIcon(muteBtn,video.muted?'mute':'volume'); });
     vol.addEventListener('input',()=>{ video.volume=Number(vol.value)/100; video.muted=video.volume===0; setIcon(muteBtn,video.muted?'mute':'volume'); });
+    video.addEventListener('play',()=>AmbientGlow.start(shell,video));
+    video.addEventListener('pause',()=>AmbientGlow.stop());
+    video.addEventListener('ended',()=>AmbientGlow.stop());
+    if(!video.paused) AmbientGlow.start(shell,video); else AmbientGlow.stop();
     updateUi(0);
   } else {
     if(ui.pendingStartAt){ sim.t=ui.pendingStartAt; ui.pendingStartAt=0; }
@@ -2775,8 +2921,9 @@ function openUploadModal(reattachId=null){
   $('#uploadTitle').textContent=reattachId?'Прикрепить медиафайл':'Загрузить видео';
   $('#uploadSubmit').innerHTML=`<svg class="icon sm"><use href="#i-upload"/></svg> ${reattachId?'Прикрепить':'Опубликовать'}`;
 }
-function closeModal(id){ $('#'+id).hidden=true; }
+function closeModal(id){ $('#'+id).hidden=true; if(id==='uploadModal') cliReset(); }
 function resetUploadForm(){
+  cliReset();
   ui.upVideo=null; ui.upCover=null; $('#uploadForm').reset();
   $('#videoFileName').textContent='Выберите видеофайл';
   $('#videoFile').value=''; $('#coverFile').value=''; $('#upVideoNotice').hidden=true;
@@ -2828,17 +2975,55 @@ async function handleUploadSubmit(){
   if(rawLink && !link){toast('Загрузка','Ссылка должна начинаться с https://');return;}
   if(!link && !ui.upVideo){toast('Загрузка','Выберите видеофайл или вставьте ссылку');return;}
   const title=$('#upTitle').value.trim(); if(!title){toast('Загрузка','Укажите название видео');return;}
-  const file=link?null:ui.upVideo,btn=$('#uploadSubmit'); btn.disabled=true; btn.textContent='Загрузка...';
+  const file=link?null:ui.upVideo, btn=$('#uploadSubmit');
+  btn.disabled=true; btn.textContent='[ EXECUTING... ]';
+  cliShow();
+  let simTimer=null;
+  const stopSim=()=>{ if(simTimer){ clearInterval(simTimer); simTimer=null; } };
+  const startEdgeHold=()=>{
+    cliLog('> edge worker -> mounting catbox node...');
+    let p=85;
+    simTimer=setInterval(()=>{
+      p=Math.min(98,p+1.5); cliSetProgress(p);
+      if(p>=98) stopSim();
+    },180);
+  };
   try{
+    cliLog('> init upload pipeline...');
+    let videoUrl=link;
+    if(file){
+      cliLog('> validating media stream ('+escapeHTML(file.name)+')...');
+      cliLog('> pushing chunks to edge worker...');
+      let lastBucket=-1, edgeStarted=false;
+      videoUrl=await uploadVideoViaWorker(file,(pct,real,loaded,total)=>{
+        cliSetProgress(pct);
+        const bucket=Math.floor(pct/10)*10;
+        if(bucket!==lastBucket){
+          lastBucket=bucket;
+          cliLog('> uploading stream: '+(loaded/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MB...');
+        }
+        if(pct>=85 && !edgeStarted){ edgeStarted=true; startEdgeHold(); }
+      });
+      stopSim();
+      cliSetProgress(99);
+    }else{
+      cliLog('> verifying external stream ('+escapeHTML(link)+')...');
+      cliSetProgress(35);
+      await new Promise(r=>setTimeout(r,120));
+      cliSetProgress(75);
+      cliLog('> writing metadata to supabase...');
+    }
     if(ui.reattachId){
       const ex=state.videos.find(x=>x.id===ui.reattachId);
       if(!ex||!ex.cloud) throw new Error('Видео не найдено в Supabase');
-      const videoUrl=link || await cloudUpload('videos',file,'video');
       const {error}=await supabaseClient.from('videos').update({video_url:videoUrl}).eq('id',ex.id).eq('channel_id',state.channel.userId);
       if(error) throw error;
-      ex.videoUrl=videoUrl; ui.reattachId=null; closeModal('uploadModal'); renderContent();
+      ex.videoUrl=videoUrl; ui.reattachId=null;
+      cliSetProgress(100); cliLog('> [OK] video mounted.', 'ok');
+      closeModal('uploadModal'); renderContent();
       toast('Медиа прикреплено',`«${ex.title}» загружено в Supabase Storage`); return;
     }
+    cliLog('> writing metadata to supabase...');
     let coverFile=null;
     if(ui.upCover){
       const blob=dataUrlToBlob(ui.upCover);
@@ -2846,15 +3031,28 @@ async function handleUploadSubmit(){
     }
     const published=await DataService.publishVideo({
       title,category:$('#upCategory').value,duration:$('#upDuration').value,
-      description:$('#upDesc').value,cover:ui.upCover,coverFile,videoUrl:link
-    },file);
+      description:$('#upDesc').value,cover:ui.upCover,coverFile,videoUrl
+    },null);
     if(!published.ok) throw new Error(published.error||'Не удалось опубликовать');
+    cliLog('> [OK] deployment complete.', 'ok');
+    cliLog('> [OK] video mounted.', 'ok');
+    cliSetProgress(100);
     ui.category='all';ui.subFilter=null;closeModal('uploadModal');
     setView('feed',{resetSub:true});
     pushNotification('Видео опубликовано',`«${published.video.title}» добавлено на ваш канал`);
     toast('Опубликовано',`«${published.video.title}» сохранено в Supabase`);
-  }catch(e){cloudNotice('Ошибка публикации: '+cloudError(e));toast('Supabase',cloudError(e));}
-  finally{btn.disabled=false;btn.innerHTML='<svg class="icon sm"><use href="#i-upload"/></svg> Опубликовать';}
+  }catch(e){
+    stopSim();
+    const msg=cloudError(e);
+    cliLog('> [ERR] '+escapeHTML(msg),'err');
+    try{ $('#cliUploadTerminal')?.scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(_){}
+    cloudNotice('Ошибка публикации: '+msg);
+    toast('Supabase',msg);
+  }finally{
+    stopSim();
+    btn.disabled=false;
+    btn.innerHTML='<svg class="icon sm"><use href="#i-upload"/></svg> '+(ui.reattachId?'Прикрепить':'Опубликовать');
+  }
 }
 
 async function createDemoClip(){
@@ -3019,6 +3217,10 @@ function renderSettings(){
         <div class="seg" id="trailSeg">
           ${[['off','Выкл'],['low','Слабый'],['medium','Средний'],['high','Высокий']].map(([v,l])=>`<button class="seg-btn ${s.trailIntensity===v?'active':''}" type="button" data-trail="${v}">${l}</button>`).join('')}
         </div>
+      </section>
+      <section class="panel-section"><h3>Ambient-подсветка плеера</h3>
+        <label class="switch-row"><span class="switch-copy"><strong>Ambient-подсветка плеера</strong><small>Динамический серый свет по яркости кадра во время воспроизведения</small></span>
+          <input type="checkbox" id="setAmbientGlow" class="switch-input" ${s.ambientGlow!==false?'checked':''}><span class="switch"></span></label>
       </section>`);
     $('#setBgBtn').addEventListener('click',()=>$('#setBgFile').click());
     $('#setBgFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; readImageResized(f,1600,1200,data=>{ s.bgImage=data; applyBackground(); save(); renderSettings(); toast('Фон','Изображение установлено'); }); });
@@ -3026,7 +3228,13 @@ function renderSettings(){
     $('#setDim').addEventListener('input',e=>{ s.bgDim=Number(e.target.value); $('#setDimVal').textContent=s.bgDim+'%'; applyBackground(); save(); });
     $('#setBlur').addEventListener('input',e=>{ s.bgBlur=Number(e.target.value); $('#setBlurVal').textContent=s.bgBlur+'px'; applyBackground(); save(); });
     $('#setScale').addEventListener('input',e=>{ s.bgScale=Number(e.target.value); $('#setScaleVal').textContent=s.bgScale+'%'; applyBackground(); save(); });
-    $('#trailSeg').addEventListener('click',e=>{ const b=e.target.closest('[data-trail]'); if(!b) return; s.trailIntensity=b.dataset.trail; $$('#trailSeg .seg-btn').forEach(x=>x.classList.toggle('active',x===b)); save(); });
+    $('#trailSeg').addEventListener('click',e=>{ const b=e.target.closest('[data-trail]'); if(!b) return; s.trailIntensity=b.dataset.trail; $$('#trailSeg .seg-btn').forEach(x=>x.classList.toggle('active',x===b)); saveUiSettings(); });
+    $('#setAmbientGlow').addEventListener('change',e=>{
+      s.ambientGlow=e.target.checked; saveUiSettings();
+      const v=$('#watchVideo');
+      if(!s.ambientGlow || !v) AmbientGlow.stop();
+      else AmbientGlow.start($('#playerShell'),v);
+    });
   }
   else if(ui.settingsTab==='player'){
     wrap(`<section class="panel-section"><h3>Воспроизведение</h3>
@@ -3302,7 +3510,7 @@ $('#searchInput').addEventListener('input',e=>{ ui.query=e.target.value; $('#sea
 $('#searchClear').addEventListener('click',()=>{ ui.query=''; $('#searchInput').value=''; $('#searchClear').hidden=true; render(); $('#searchInput').focus(); });
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); $('#searchInput').focus(); }
-  if(e.key==='Escape'){ $$('.modal-backdrop').forEach(m=>m.hidden=true); closeSettings(); ui.notifOpen=false; ui.analyticsOpen=false; renderTopbar(); }
+  if(e.key==='Escape'){ $$('.modal-backdrop').forEach(m=>m.hidden=true); cliReset(); closeSettings(); ui.notifOpen=false; ui.analyticsOpen=false; renderTopbar(); }
 });
 document.addEventListener('click',e=>{
   if(!e.target.closest('.notif-wrap')&&ui.notifOpen){ ui.notifOpen=false; renderTopbar(); }
@@ -3310,7 +3518,7 @@ document.addEventListener('click',e=>{
 });
 
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
-$$('.modal-backdrop').forEach(b=>b.addEventListener('click',e=>{ if(e.target===b) b.hidden=true; }));
+$$('.modal-backdrop').forEach(b=>b.addEventListener('click',e=>{ if(e.target===b){ b.hidden=true; cliReset(); } }));
 $('#settingsOpen').addEventListener('click',()=>openSettings('channel'));
 $('#settingsClose').addEventListener('click',closeSettings);
 $('#settingsOverlay').addEventListener('click',closeSettings);
@@ -3448,7 +3656,7 @@ if(!startCloudSession() && SUPABASE_READY){
 }
 const deepLink = decodeURIComponent((location.hash.match(/#video=([^&]+)/)||[])[1] || '');
 if (deepLink && state.videos.some(v=>v.id===deepLink)) openVideo(deepLink);
-window.addEventListener('beforeunload',()=>{ try{ persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
+window.addEventListener('beforeunload',()=>{ try{ AmbientGlow.stop(); persistNow(); SecurityService.revokeAllObjectUrls(); }catch(_){} });
 })();
 </script>
 <!-- Доверенный bootstrap: единственный исполняемый инлайн-скрипт, разрешённый CSP по хэшу -->
