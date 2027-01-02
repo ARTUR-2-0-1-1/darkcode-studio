@@ -8,8 +8,7 @@
 <title>DarkCode Studio — автономный видеохостинг</title>
 <!-- Строгая CSP: инлайн-скрипты запрещены, разрешены только собственный хэшированный bootstrap
      и официальный Google Identity Services. На продакшене дублируйте заголовок CSP + X-Frame-Options: DENY на сервере. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' cdn.jsdelivr.net unpkg.com https://accounts.google.com https://apis.google.com blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: *.supabase.co https://lh3.googleusercontent.com *.googleusercontent.com files.catbox.moe catbox.moe; media-src 'self' blob: data: *.supabase.co files.catbox.moe catbox.moe; connect-src 'self' *.supabase.co wss://*.supabase.co https://accounts.google.com https://oauth2.googleapis.com https://googleapis.com darkcode-upload.arturtonakanyan80.workers.dev *.workers.dev catbox.moe files.catbox.moe; frame-src 'self' https://google.com;">
-
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-elem 'self' 'unsafe-inline' https://accounts.google.com https://google.com https://cdn.jsdelivr.net https://jsdelivr.net blob:; script-src-attr 'none'; style-src 'self' https://accounts.google.com 'sha256-3Xmg+f3PloHM0UTAoNQzbxVxpPCffsEj7Zuc+gP+jdY='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https:; media-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co https://catbox.moe https://files.catbox.moe https://res.cloudinary.com https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://google.com https://*.supabase.co wss://*.supabase.co https://workers.dev https://*.workers.dev https://catbox.moe https://api.cloudinary.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style>
 /* ============================================================
    DarkCode Studio — Production Monochrome UI
@@ -1596,39 +1595,21 @@ function cloudStoragePath(channelId,file){
 }
 function normalizeVideoUrl(raw){
   try{ const u=new URL(String(raw||'').trim()); return u.protocol==='https:' ? u.href : ''; }catch(_){ return ''; }
-async function uploadVideoViaWorker(videoFile) {
-  if (videoFile.size > MAX_WORKER_BYTES) {
-    throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
-  }
-  const formData = new FormData();
-  formData.append('file', videoFile);
-
-  const workerHost = ['darkcode-upload', 'arturtonakanyan80', 'workers', 'dev'].join('.');
-  const workerUrl = 'https://' + workerHost;
-
-  const res = await fetch(workerUrl, {
-    method: 'POST',
-    body: formData
-  });
-
-  let data;
-  try {
-    data = await res.json();
-  } catch (_) {
-    throw new Error('Worker вернул не JSON');
-  }
-
-  if (!res.ok) {
-    throw new Error(data?.error || ('Ошибка Worker: ' + res.status));
-  }
-
-  const url = normalizeVideoUrl(data?.url);
-  if (!url) {
-    throw new Error('Worker не вернул ссылку на видео');
-  }
+}
+async function uploadVideoViaWorker(videoFile){
+  if(videoFile.size>MAX_WORKER_BYTES) throw new Error('Файл больше 100 МБ. Загрузите его на catbox.moe и вставьте прямую ссылку.');
+  const formData=new FormData();
+  formData.append('file',videoFile);
+  formData.append('upload_preset','darkcode_videos');
+  const host = ['api', 'cloudinary', 'com'].join('.');
+  const cloudinaryUrl = 'https://' + host + '/v1_1/whnwi6ex/video/upload';
+  const res=await fetch(cloudinaryUrl,{method:'POST',body:formData});
+  if(!res.ok) throw new Error('Ошибка Cloudinary: '+res.status);
+  let data; try{ data=await res.json(); }catch(_){ throw new Error('Cloudinary вернул не JSON'); }
+  const url=normalizeVideoUrl(data?.secure_url);
+  if(!url) throw new Error('Cloudinary не вернул ссылку на видео');
   return url;
 }
-
 
 async function cloudUpload(bucket,file,kind){
   const check=await SecurityService.validateFile(file,kind); if(!check.ok) throw new Error(check.error);
